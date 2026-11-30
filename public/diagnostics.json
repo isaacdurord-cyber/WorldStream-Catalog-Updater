@@ -151,31 +151,6 @@
       ]
     },
     {
-      "id": "commons:41886082",
-      "type": "movie",
-      "title": "Basics of photography – how you learn to shoot better photos",
-      "poster": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d8/Basics_of_photography_%E2%80%93_how_you_learn_to_shoot_better_photos.webm/960px-Basics_of_photography_%E2%80%93_how_you_learn_to_shoot_better_photos.webm.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo",
-      "description": "This simpleshow explains the basics of photography.",
-      "genre": "Open media",
-      "year": "",
-      "metadata_url": "https://commons.wikimedia.org/wiki/File%3ABasics_of_photography_%E2%80%93_how_you_learn_to_shoot_better_photos.webm",
-      "playback_url": "https://upload.wikimedia.org/wikipedia/commons/d/d8/Basics_of_photography_%E2%80%93_how_you_learn_to_shoot_better_photos.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
-      "playable": true,
-      "metadata_source": "wikimedia-commons",
-      "license_note": "CC BY-SA 3.0",
-      "media_type": "video/webm",
-      "attribution": "Ralf Roletschek",
-      "playback_sources": [
-        {
-          "url": "https://upload.wikimedia.org/wikipedia/commons/d/d8/Basics_of_photography_%E2%80%93_how_you_learn_to_shoot_better_photos.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
-          "provider": "wikimedia-commons",
-          "mime_type": "video/webm",
-          "priority": 1,
-          "license_note": "CC BY-SA 3.0"
-        }
-      ]
-    },
-    {
       "id": "commons:44893255",
       "type": "movie",
       "title": "Caenorhabditis elegans 02",
@@ -522,6 +497,31 @@
           "mime_type": "video/webm",
           "priority": 1,
           "license_note": "Public domain"
+        }
+      ]
+    },
+    {
+      "id": "commons:44965150",
+      "type": "movie",
+      "title": "YBCO video",
+      "poster": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/97/YBCO_video.webm/960px-YBCO_video.webm.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo",
+      "description": "A superconductor or a high-temperature superconducting ceramics is an alloy of oxides of yttrium, barium and copper in proportions (which you see on the screen) YBa2Cu3O7-x and abbreviated as YBCO. In order to demonstrate the properties of this object let’s conduct an experiment. First, let’s take a small piece of ceramic and then put a piece of styrofoam and a powerful neodymium magnet on top of it. Next, the superconductor is cooled with liquid nitrogen down to -196 degrees Celsius. After the ",
+      "genre": "Open media",
+      "year": "",
+      "metadata_url": "https://commons.wikimedia.org/wiki/File%3AYBCO_video.webm",
+      "playback_url": "https://upload.wikimedia.org/wikipedia/commons/9/97/YBCO_video.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "playable": true,
+      "metadata_source": "wikimedia-commons",
+      "license_note": "CC BY-SA 4.0",
+      "media_type": "video/webm",
+      "attribution": "Maxim Bilovitskiy",
+      "playback_sources": [
+        {
+          "url": "https://upload.wikimedia.org/wikipedia/commons/9/97/YBCO_video.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+          "provider": "wikimedia-commons",
+          "mime_type": "video/webm",
+          "priority": 1,
+          "license_note": "CC BY-SA 4.0"
         }
       ]
     }
