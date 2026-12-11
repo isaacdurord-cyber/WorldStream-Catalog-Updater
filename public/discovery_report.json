@@ -7,7 +7,7 @@
     }
   ],
   "website_discovery": {
-    "checked_at": "2026-12-09T23:05:15.743341+00:00",
+    "checked_at": "2026-12-11T01:05:18.529860+00:00",
     "sites": [
       {
         "site": "Movy",
@@ -46,8 +46,9 @@
         },
         "public_documents": {
           "/robots.txt": {
-            "status": "unavailable",
-            "error_type": "TimeoutError"
+            "status": "reachable",
+            "http_status": 200,
+            "content_type": "text/plain"
           },
           "/.well-known/openapi.json": {
             "status": "http_error",
