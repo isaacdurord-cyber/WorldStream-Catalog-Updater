@@ -7,7 +7,7 @@
     }
   ],
   "website_discovery": {
-    "checked_at": "2026-12-12T23:42:04.533979+00:00",
+    "checked_at": "2026-12-13T23:29:06.719313+00:00",
     "sites": [
       {
         "site": "Movy",
@@ -67,23 +67,21 @@
         "site": "RiveStream",
         "homepage": "https://www.rivestream.app",
         "homepage_check": {
-          "status": "reachable",
-          "http_status": 200,
-          "content_type": "text/html"
+          "status": "http_error",
+          "http_status": 403
         },
         "public_documents": {
           "/robots.txt": {
-            "status": "reachable",
-            "http_status": 200,
-            "content_type": "text/plain"
+            "status": "http_error",
+            "http_status": 403
           },
           "/.well-known/openapi.json": {
             "status": "http_error",
-            "http_status": 404
+            "http_status": 403
           },
           "/openapi.json": {
             "status": "http_error",
-            "http_status": 404
+            "http_status": 403
           }
         },
         "integration_status": "not_verified",
