@@ -55,9 +55,12 @@ Before a release, test the D-pad, search and Back flow, a 720-only rejection, mi
 
 ## Publishing from GitHub
 
-The workflow file belongs in .github/workflows at the root of isaacdurord-cyber/WorldStream-Catalog-Updater. Changes to android-tv on main or a pull request trigger unit tests, lint and both APK builds. Publishing is a separate manual approval on main. Before a new release, increase versionCode and versionName together in android-tv/app/build.gradle. Use a three-part version such as 2.2.1 and the next higher code such as 20201.
+The WorldStream TV workflow runs tests, lint and builds for both variants on relevant pushes to main and pull requests. Only a matching release approval on main can publish an APK. Pull requests cannot publish.
 
-In GitHub Actions select WorldStream TV → Run workflow on main, enable Publish and run it. The signing job requires the WS_KEYSTORE_B64 and WS_STORE_PASSWORD encrypted Actions secrets. Its signing alias is worldstream. The release job signs the verified build without running Gradle with signing secrets. It checks the permanent certificate fingerprint and increasing version number before creating a release tagged tv-<versionCode> with an asset named WorldStreamTV-<versionCode>.apk. Keep the signing key outside the repository. Never replace a published APK.
+1. Bump versionCode and versionName together in android-tv/app/build.gradle. For example, the next patch after 2.2.0 could be 2.2.1 with code 20201.
+2. Build, test and sign the release locally on the signing PC using the original WorldStream certificate. Keep the private key and password out of this repository.
+3. With approval to release, upload the signed bytes as a Git blob to this repository. Set android-tv/approved-release.json to its blob ID, the file's SHA-256 digest, version, numeric code and notes. Push to main. The temporary blob must be available until publication. If it expires, upload the same signed bytes before rerunning the workflow.
+4. GitHub checks the rebuilt version, file hash, package, certificate and version progression. It then publishes a release tagged tv-<versionCode> with asset WorldStreamTV-<versionCode>.apk and its checksum. Never replace existing release assets. The app reads the latest release. Re-run the workflow from Actions if a transient error prevents publication.
 
 Release certificate SHA-256 fingerprint
 

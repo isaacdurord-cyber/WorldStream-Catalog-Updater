@@ -1,0 +1,7 @@
+{
+  "code": 20200,
+  "version": "2.2.0",
+  "blob": "8e60f019cbaffb779d88c30c9352d0da424f534b",
+  "sha256": "a76699cbd56f1442486a34a8cd1ab8640dfa2c041ceda483407946b8da14523e",
+  "notes": "First production release with verified in-app updates, Full HD live playback checks and personal catalog support. Install WorldStreamTV-20200.apk once. Preview users can keep Preview installed and enter their private catalog link in Settings → Configure provider catalog."
+}
