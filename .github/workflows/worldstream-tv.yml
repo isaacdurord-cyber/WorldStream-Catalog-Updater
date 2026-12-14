@@ -61,6 +61,12 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      - run: sdkmanager 'build-tools;34.0.0'
       - name: Verify the signed APK and publish a new release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -77,11 +83,18 @@ jobs:
           gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/git/blobs/$blob" > "$apk"
           printf '%s  %s\n' "$sha" "$apk" > "$apk.sha256"
           sha256sum -c "$apk.sha256"
-          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          tools="$ANDROID_HOME/build-tools/34.0.0"
           "$tools/apksigner" verify --print-certs "$apk" > cert.txt
+          grep -i "certificate SHA-256 digest:" cert.txt
           actual=$(awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}' cert.txt)
           test "${actual,,}" = abea9d5f598cd148398f313aaee74cc8a83c90206fbf506ac622efaac9401273
-          info=$("$tools/aapt" dump badging "$apk" | grep '^package:')
-          [[ "$info" == "package: name='com.worldstream.tv' versionCode='$code' versionName='$version'"* ]]
+          echo "Verified release certificate"
+          "$tools/aapt" dump badging "$apk" > badging.txt
+          info=$(grep '^package:' badging.txt)
+          echo "$info"
+          grep -Fq "name='com.worldstream.tv'" <<< "$info"
+          grep -Fq "versionCode='$code'" <<< "$info"
+          grep -Fq "versionName='$version'" <<< "$info"
+          echo "Verified application ID, version and build code"
           jq -er .notes approved.json > notes.txt
           gh release create "tv-$code" "$apk" "$apk.sha256" --repo "$GITHUB_REPOSITORY" --latest --target "$GITHUB_SHA" --title "WorldStream TV $version" --notes-file notes.txt
