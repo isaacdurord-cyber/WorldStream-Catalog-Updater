@@ -229,6 +229,8 @@ public final class MainActivity extends Activity {
         text(
             "WorldStream "
                 + versionName()
+                + "  •  Build "
+                + installedVersion()
                 + (isPreview() ? "  •  Preview" : "")
                 + "     /     Full HD minimum for live video",
             15,
@@ -671,12 +673,23 @@ public final class MainActivity extends Activity {
                       prefs.edit().putLong("checked", System.currentTimeMillis()).apply();
                       if (next == null) {
                         if (manual)
-                          toast("No newer release found. Installed version " + versionName());
+                          toast(
+                              "WorldStream TV "
+                                  + versionName()
+                                  + " (build "
+                                  + installedVersion()
+                                  + ") is up to date.");
                         return;
                       }
                       new AlertDialog.Builder(this)
                           .setTitle("Update available")
-                          .setMessage("WorldStream TV  •  Build " + next.code + "\n" + next.notes)
+                          .setMessage(
+                              "Installed "
+                                  + versionName()
+                                  + "  •  New build "
+                                  + next.code
+                                  + "\n"
+                                  + next.notes)
                           .setPositiveButton("Download", (d, w) -> download(next))
                           .setNegativeButton("Later", null)
                           .show();

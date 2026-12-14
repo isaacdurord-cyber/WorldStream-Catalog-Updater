@@ -1,7 +1,7 @@
 {
-  "code": 20200,
-  "version": "2.2.0",
-  "blob": "8e60f019cbaffb779d88c30c9352d0da424f534b",
-  "sha256": "a76699cbd56f1442486a34a8cd1ab8640dfa2c041ceda483407946b8da14523e",
-  "notes": "First production release with verified in-app updates, Full HD live playback checks and personal catalog support. Install WorldStreamTV-20200.apk once. Preview users can keep Preview installed and enter their private catalog link in Settings → Configure provider catalog."
+  "code": 20201,
+  "version": "2.2.1",
+  "blob": "f14edf8a99569081189e2b88677f9d7cf49f93a4",
+  "sha256": "0837e0d7cda774c2b57c0798938469e1e0bc0dc3aff31ea66656548a105661f4",
+  "notes": "WorldStream TV 2.2.1 • Settings now shows the installed version and build number. This update keeps your catalog, favorites and history in place."
 }
