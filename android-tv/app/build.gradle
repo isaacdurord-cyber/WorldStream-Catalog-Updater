@@ -1,18 +1,45 @@
 plugins { id 'com.android.application' version '8.7.3' }
 android {
- namespace 'com.worldstream.tv'
- compileSdk 35
- defaultConfig { applicationId 'com.worldstream.tv'; minSdk 23; targetSdk 32; versionCode 20000; versionName '2.0.0' }
- signingConfigs {
-   release {
-     if (System.getenv('WS_KEYSTORE')) {
-       storeFile file(System.getenv('WS_KEYSTORE'))
-       storePassword System.getenv('WS_STORE_PASSWORD')
-       keyAlias System.getenv('WS_KEY_ALIAS')
-       keyPassword System.getenv('WS_KEY_PASSWORD')
-     }
-   }
- }
- buildTypes { release { signingConfig signingConfigs.release } }
+    namespace 'com.worldstream.tv'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.worldstream.tv'
+        minSdk 23
+        targetSdk 35
+        versionCode 20200
+        versionName '2.2.0'
+        resValue 'string', 'app_name', 'WorldStream TV'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    signingConfigs {
+        release {
+            if (System.getenv('WS_KEYSTORE')) {
+                storeFile file(System.getenv('WS_KEYSTORE'))
+                storePassword System.getenv('WS_STORE_PASSWORD')
+                keyAlias System.getenv('WS_KEY_ALIAS')
+                keyPassword System.getenv('WS_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            applicationIdSuffix '.preview'
+            resValue 'string', 'app_name', 'WorldStream Preview'
+        }
+        release {
+            if (System.getenv('WS_KEYSTORE')) signingConfig signingConfigs.release
+        }
+    }
 }
-dependencies { implementation 'androidx.core:core:1.13.1'; implementation 'androidx.media3:media3-exoplayer:1.5.1'; implementation 'androidx.media3:media3-exoplayer-hls:1.5.1'; implementation 'androidx.media3:media3-ui:1.5.1' }
+dependencies {
+    implementation 'androidx.core:core:1.13.1'
+    implementation 'androidx.media3:media3-exoplayer:1.5.1'
+    implementation 'androidx.media3:media3-exoplayer-hls:1.5.1'
+    implementation 'androidx.media3:media3-exoplayer-dash:1.5.1'
+    implementation 'androidx.media3:media3-ui:1.5.1'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
+}

@@ -1,27 +1,808 @@
 package com.worldstream.tv;
-import android.app.*; import android.os.*; import android.content.*; import android.net.Uri; import android.provider.Settings; import android.content.pm.*; import android.graphics.Color; import android.view.*; import android.widget.*;
-import androidx.core.content.FileProvider;
-import androidx.media3.common.MediaItem; import androidx.media3.exoplayer.ExoPlayer; import androidx.media3.ui.PlayerView;
-import java.io.*; import java.net.*; import java.util.*; import org.json.*;
 
-public class MainActivity extends Activity {
- static final String RELEASE="https://api.github.com/repos/isaacdurord-cyber/WorldStream-Catalog-Updater/releases/latest";
- LinearLayout root; ExoPlayer player; boolean checking; File pending; int page=0; String country="";
- @Override public void onCreate(Bundle b){super.onCreate(b);home();check(false);}
- void base(String title){ if(player!=null){player.release();player=null;} root=new LinearLayout(this);root.setOrientation(1);root.setPadding(40,24,40,24);root.setBackgroundColor(0xff101827);setContentView(root);TextView t=new TextView(this);t.setText(title);t.setTextSize(30);t.setTextColor(Color.WHITE);root.addView(t);}
- Button button(LinearLayout parent,String label,Runnable action){Button b=new Button(this);b.setText(label);b.setAllCaps(false);b.setTextSize(19);b.setFocusable(true);b.setOnClickListener(v->action.run());parent.addView(b);return b;}
- void home(){page=0;country="";base("WorldStream TV  |  "+versionName());button(root,"Live TV · USA",()->channels("us"));button(root,"Live TV · Dominican Republic",()->channels("do"));button(root,"Play authorized stream URL",()->{EditText e=new EditText(this);e.setSingleLine(true);e.setHint("https://...");new AlertDialog.Builder(this).setTitle("Stream URL").setView(e).setPositiveButton("Play",(d,w)->play(e.getText().toString().trim())).setNegativeButton("Cancel",null).show();});button(root,"Check for updates",()->check(true)).requestFocus();}
- void channels(String code){page=1;country=code;base(code.equals("us")?"USA · Live TV":"Dominican Republic · Live TV");button(root,"Back",()->home());TextView status=new TextView(this);status.setText("Loading public channel directory…");status.setTextColor(Color.WHITE);root.addView(status);ScrollView scroll=new ScrollView(this);LinearLayout list=new LinearLayout(this);list.setOrientation(1);scroll.addView(list);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));new Thread(()->{try{String body=read("https://iptv-org.github.io/iptv/countries/"+code+".m3u");ArrayList<String[]> items=new ArrayList<>();String name="Channel";for(String line:body.split("\\r?\\n")){if(line.startsWith("#EXTINF")){int i=line.lastIndexOf(',');name=i<0?"Channel":line.substring(i+1).trim();}else if(line.startsWith("https://")||line.startsWith("http://"))items.add(new String[]{name,line.trim()});}runOnUiThread(()->{if(page!=1||!country.equals(code))return;status.setText(items.size()+" channels · availability varies");for(String[] item:items)button(list,item[0],()->play(item[1]));});}catch(Exception e){runOnUiThread(()->status.setText("Could not load channels. Try again."));}}).start();}
- void play(String url){if(!url.startsWith("https://")&&!url.startsWith("http://")){toast("Enter a valid HTTP(S) stream.");return;}page=2;base("Now playing");button(root,"Back",()->{if(country.isEmpty())home();else channels(country);});PlayerView view=new PlayerView(this);root.addView(view,new LinearLayout.LayoutParams(-1,0,1));player=new ExoPlayer.Builder(this).build();view.setPlayer(player);player.setMediaItem(MediaItem.fromUri(url));player.prepare();player.play();}
- String read(String url)throws Exception{HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();c.setConnectTimeout(15000);c.setReadTimeout(20000);c.setRequestProperty("User-Agent","WorldStreamTV");try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){out.write(b,0,n);if(out.size()>12000000)throw new IOException("Response too large");}return out.toString("UTF-8");}finally{c.disconnect();}}
- String versionName(){try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception e){return "";}}
- int installedVersion(){try{return getPackageManager().getPackageInfo(getPackageName(),0).versionCode;}catch(Exception e){return Integer.MAX_VALUE;}}
- void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
- void check(boolean manual){if(checking)return;checking=true;if(manual)toast("Checking for updates…");new Thread(()->{try{JSONObject release=new JSONObject(read(RELEASE));JSONArray assets=release.getJSONArray("assets");String url=null;int version=0;for(int i=0;i<assets.length();i++){JSONObject a=assets.getJSONObject(i);String name=a.getString("name");if(name.matches("WorldStreamTV-[0-9]+\\.apk")){int v=Integer.parseInt(name.substring("WorldStreamTV-".length(),name.length()-4));if(v>version){version=v;url=a.getString("browser_download_url");}}}final String download=url;final int code=version;final String notes=release.optString("body","");runOnUiThread(()->{checking=false;if(code<=installedVersion()||download==null){if(manual)toast("No newer APK available.");return;}new AlertDialog.Builder(this).setTitle("Update available").setMessage(notes.isEmpty()?"A new version is ready.":notes).setPositiveButton("Download",(d,w)->download(download,code)).setNegativeButton("Later",null).show();});}catch(Exception e){runOnUiThread(()->{checking=false;if(manual)toast("Update check unavailable. Try again later.");});}}).start();}
- void download(String url,int code){if(checking)return;checking=true;toast("Downloading update…");new Thread(()->{File f=null;try{if(!url.startsWith("https://github.com/isaacdurord-cyber/WorldStream-Catalog-Updater/releases/download/"))throw new IOException("Invalid release URL");File dir=new File(getCacheDir(),"updates");dir.mkdirs();f=new File(dir,"update.apk");HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();c.setConnectTimeout(15000);c.setReadTimeout(30000);try(InputStream in=c.getInputStream();FileOutputStream out=new FileOutputStream(f)){byte[] b=new byte[16384];int n;long total=0;while((n=in.read(b))!=-1){total+=n;if(total>200000000)throw new IOException("APK too large");out.write(b,0,n);}}finally{c.disconnect();}PackageManager pm=getPackageManager();PackageInfo p=pm.getPackageArchiveInfo(f.getPath(),PackageManager.GET_SIGNATURES);PackageInfo current=pm.getPackageInfo(getPackageName(),PackageManager.GET_SIGNATURES);if(p==null||!getPackageName().equals(p.packageName)||p.versionCode!=code||p.versionCode<=current.versionCode||!Arrays.equals(p.signatures,current.signatures))throw new IOException("Package/signature mismatch");final File ready=f;runOnUiThread(()->{checking=false;pending=ready;install();});}catch(Exception e){if(f!=null)f.delete();runOnUiThread(()->{checking=false;toast("Update failed verification or download.");});}}).start();}
- void install(){if(pending==null)return;if(Build.VERSION.SDK_INT>=26&&!getPackageManager().canRequestPackageInstalls()){new AlertDialog.Builder(this).setTitle("Allow app updates").setMessage("Allow WorldStream TV to install updates, then return to the app.").setPositiveButton("Settings",(d,w)->{try{startActivityForResult(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())),7);}catch(Exception ex){toast("Enable installation permission in device settings.");}}).setNegativeButton("Cancel",null).show();return;}Intent i=new Intent(Intent.ACTION_VIEW);i.setDataAndType(FileProvider.getUriForFile(this,getPackageName()+".updates",pending),"application/vnd.android.package-archive");i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);try{startActivity(i);}catch(Exception e){toast("Installer unavailable.");}}
- @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==7&&Build.VERSION.SDK_INT>=26&&getPackageManager().canRequestPackageInstalls())install();}
- @Override public void onBackPressed(){if(page==2&&!country.isEmpty())channels(country);else if(page!=0)home();else super.onBackPressed();}
- @Override protected void onStop(){super.onStop();if(player!=null)player.pause();}
- @Override protected void onDestroy(){if(player!=null)player.release();super.onDestroy();}
+import android.app.*;
+import android.content.*;
+import android.content.pm.*;
+import android.graphics.*;
+import android.graphics.drawable.*;
+import android.net.Uri;
+import android.os.*;
+import android.provider.Settings;
+import android.text.*;
+import android.view.*;
+import android.view.inputmethod.*;
+import android.widget.*;
+import androidx.core.content.FileProvider;
+import java.io.*;
+import java.net.*;
+import java.util.*;
+import org.json.*;
+
+public final class MainActivity extends Activity {
+  static final int INK = 0xff070c18, MINT = 0xff62f1d2, TEXT = 0xfff4f7ff, SUB = 0xffabbcd2;
+  static final String[] TITLES = {
+    "Home",
+    "United States",
+    "Dominican Republic",
+    "Sports",
+    "Movies",
+    "TV shows",
+    "My list",
+    "Recently watched",
+    "Search",
+    "My channels",
+    "Settings"
+  };
+  final Map<String, List<Catalog.Item>> sources = new LinkedHashMap<>();
+  final Map<String, String> state = new HashMap<>();
+  final List<Catalog.Item> all = new ArrayList<>();
+  final List<Catalog.Item> visible = new ArrayList<>();
+  final List<View> nav = new ArrayList<>();
+  Library library;
+  SharedPreferences prefs;
+  LinearLayout body;
+  TextView status;
+  GridView grid;
+  EditText search;
+  FrameLayout stage;
+  Cards cards;
+  boolean checking, resumed;
+  int page, generation;
+  File pending;
+  String query = "";
+
+  boolean isPreview() {
+    return getPackageName().endsWith(".preview");
+  }
+
+  @Override
+  public void onCreate(Bundle b) {
+    super.onCreate(b);
+    prefs = getSharedPreferences("ws", MODE_PRIVATE);
+    library = new Library(this);
+    if (b != null) {
+      query = b.getString("query", "");
+      page = b.getInt("page");
+    }
+    show(page);
+    refresh(false);
+  }
+
+  @Override
+  protected void onSaveInstanceState(Bundle b) {
+    super.onSaveInstanceState(b);
+    b.putInt("page", page);
+    b.putString("query", query);
+  }
+
+  int dp(int v) {
+    return Math.round(getResources().getDisplayMetrics().density * v);
+  }
+
+  LinearLayout row(boolean vertical) {
+    LinearLayout l = new LinearLayout(this);
+    l.setOrientation(vertical ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+    l.setGravity(vertical ? Gravity.START : Gravity.CENTER_VERTICAL);
+    return l;
+  }
+
+  TextView text(String s, int size, int color, boolean bold) {
+    TextView t = new TextView(this);
+    t.setText(s);
+    t.setTextSize(size);
+    t.setTextColor(color);
+    t.setTypeface(Typeface.create(bold ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
+    t.setMaxLines(1);
+    t.setEllipsize(TextUtils.TruncateAt.END);
+    t.setGravity(Gravity.CENTER_VERTICAL);
+    return t;
+  }
+
+  GradientDrawable shape(int a, int b, int border) {
+    GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] {a, b});
+    d.setCornerRadius(dp(8));
+    d.setStroke(dp(2), border);
+    return d;
+  }
+
+  LinearLayout.LayoutParams span(int height) {
+    LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(height), 1);
+    p.setMargins(dp(4), dp(4), dp(4), dp(4));
+    return p;
+  }
+
+  TextView action(String label, Runnable fn, boolean selected) {
+    TextView t = text(label, 14, TEXT, true);
+    t.setFocusable(true);
+    t.setClickable(true);
+    t.setGravity(Gravity.CENTER);
+    t.setPadding(dp(12), 0, dp(12), 0);
+    t.setOnClickListener(v -> fn.run());
+    View.OnFocusChangeListener style =
+        (v, f) -> {
+          int bg = f ? MINT : selected ? 0xff20314a : 0x00000000;
+          t.setBackground(shape(bg, bg, 0));
+          t.setTextColor(f ? INK : selected ? MINT : TEXT);
+        };
+    t.setOnFocusChangeListener(style);
+    style.onFocusChange(t, false);
+    return t;
+  }
+
+  void show(int tab) {
+    if (search != null)
+      ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
+          .hideSoftInputFromWindow(search.getWindowToken(), 0);
+    page = tab;
+    status = null;
+    cards = null;
+    grid = null;
+    search = null;
+    nav.clear();
+    stage = new FrameLayout(this);
+    stage.setBackgroundColor(INK);
+    if (tab == 0) {
+      ImageView hero = new ImageView(this);
+      hero.setImageResource(R.drawable.hero);
+      hero.setScaleType(ImageView.ScaleType.CENTER_CROP);
+      stage.addView(hero, new FrameLayout.LayoutParams(-1, dp(372)));
+      View shade = new View(this);
+      shade.setBackground(
+          new GradientDrawable(
+              GradientDrawable.Orientation.TOP_BOTTOM,
+              new int[] {0xb4070c18, 0x05070c18, 0x08070c18, INK}));
+      stage.addView(shade, new FrameLayout.LayoutParams(-1, dp(375)));
+    }
+    body = row(true);
+    body.setPadding(dp(36), dp(16), dp(36), dp(22));
+    stage.addView(body, new FrameLayout.LayoutParams(-1, -1));
+    LinearLayout top = row(false);
+    TextView logo = text("▶  WORLDSTREAM", 16, MINT, true);
+    logo.setLetterSpacing(.055f);
+    top.addView(logo, new LinearLayout.LayoutParams(0, -1, 1));
+    int[] links = {0, 1, 3, 4, 5, 6, 8, 10};
+    for (int n : links) {
+      boolean active = n == tab || (n == 1 && (tab == 2 || tab == 9)) || (n == 6 && tab == 7);
+      TextView t = action(n == 1 ? "Live TV" : TITLES[n], () -> show(n), active);
+      top.addView(t, -2, dp(36));
+      nav.add(t);
+    }
+    body.addView(top, -1, dp(48));
+    setContentView(stage);
+    if (tab == 0) home();
+    else if (tab == 10) settings();
+    else browse();
+  }
+
+  void home() {
+    body.addView(new Space(this), new LinearLayout.LayoutParams(-1, 0, 1));
+    TextView tag = text("THE SPORTS DESK", 12, MINT, true);
+    tag.setLetterSpacing(.22f);
+    body.addView(tag, -1, dp(24));
+    TextView title = text("Game night", 51, TEXT, true);
+    title.setTypeface(Typeface.DEFAULT_BOLD);
+    title.setLetterSpacing(-.045f);
+    body.addView(title, -1, dp(68));
+    body.addView(
+        text("Explore live channels and official league schedules.", 16, TEXT, false), -1, dp(28));
+    LinearLayout ctas = row(false);
+    TextView first = action("▶   Explore sports", () -> show(3), true);
+    ctas.addView(first, dp(166), dp(41));
+    ctas.addView(new Space(this), dp(12), 1);
+    ctas.addView(action("Browse live TV", () -> show(1), true), dp(154), dp(41));
+    body.addView(ctas, -1, dp(68));
+    first.requestFocus();
+    body.addView(new Space(this), new LinearLayout.LayoutParams(-1, 0, 1));
+    body.addView(text("Quick access", 20, TEXT, true), -1, dp(39));
+    LinearLayout rail = row(false);
+    int[] targets = {1, 2, 6, 7, 8};
+    String[] small = {"LIVE   /   US", "LIVE   /   DO", "LIBRARY", "HISTORY", "DISCOVER"};
+    String[] big = {"United States", "Dominican Rep.", "My list", "Watch again", "Search"};
+    int[] colors = {0xff254678, 0xff125054, 0xff413264, 0xff583448, 0xff243951};
+    for (int i = 0; i < targets.length; i++) {
+      int k = i;
+      LinearLayout tile = row(true);
+      tile.setFocusable(true);
+      tile.setClickable(true);
+      tile.setGravity(Gravity.CENTER_VERTICAL);
+      tile.setPadding(dp(14), 0, dp(8), 0);
+      tile.addView(text(small[i], 11, MINT, true), -1, dp(24));
+      tile.addView(text(big[i], 17, TEXT, true), -1, dp(29));
+      tile.setOnClickListener(v -> show(targets[k]));
+      tile.setBackground(shape(colors[k], 0xff111c32, 0));
+      tile.setOnFocusChangeListener(
+          (v, f) -> {
+            v.setBackground(shape(colors[k], 0xff111c32, f ? MINT : 0));
+            v.animate().scaleX(f ? 1.035f : 1).scaleY(f ? 1.035f : 1).setDuration(100).start();
+          });
+      rail.addView(tile, span(95));
+    }
+    body.addView(rail, -1, dp(106));
+    status = text("", 12, SUB, false);
+    body.addView(status, -1, dp(30));
+    update();
+  }
+
+  void settings() {
+    body.addView(text("Settings", 30, TEXT, true), -1, dp(64));
+    body.addView(
+        text(
+            "WorldStream "
+                + versionName()
+                + (isPreview() ? "  •  Preview" : "")
+                + "     /     Full HD minimum for live video",
+            15,
+            SUB,
+            false),
+        -1,
+        dp(34));
+    ScrollView s = new ScrollView(this);
+    LinearLayout list = row(true);
+    s.addView(list);
+    body.addView(s, new LinearLayout.LayoutParams(-1, 0, 1));
+    String[] labels = {
+      "Refresh directories",
+      "Open an authorized HTTPS stream",
+      "Configure provider catalog",
+      "Check for updates",
+      "Clear watch history"
+    };
+    Runnable[] acts = {
+      () -> {
+        refresh(true);
+        toast("Refreshing channels…");
+      },
+      () -> address(false),
+      () -> address(true),
+      () -> check(true),
+      this::clearHistory
+    };
+    for (int n = 0; n < labels.length; n++) {
+      TextView t = action(labels[n], acts[n], true);
+      LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(385), dp(43));
+      p.topMargin = dp(8);
+      list.addView(t, p);
+      if (n == 0) t.requestFocus();
+    }
+    status = text("", 13, SUB, false);
+    list.addView(status, -1, dp(36));
+    update();
+  }
+
+  void clearHistory() {
+    new AlertDialog.Builder(this)
+        .setTitle("Clear history and resume points?")
+        .setPositiveButton(
+            "Clear",
+            (d, w) -> {
+              SharedPreferences.Editor e = prefs.edit().remove("history");
+              for (String k : prefs.getAll().keySet()) if (k.startsWith("seek:")) e.remove(k);
+              e.apply();
+              toast("History cleared");
+            })
+        .setNegativeButton("Cancel", null)
+        .show();
+  }
+
+  void address(boolean feed) {
+    EditText field = new EditText(this);
+    field.setSingleLine();
+    field.setHint("https://…");
+    field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+    if (feed) field.setText(prefs.getString("feed", ""));
+    new AlertDialog.Builder(this)
+        .setTitle(feed ? "Authorized JSON catalog" : "Authorized Full HD stream")
+        .setMessage(
+            feed
+                ? "Use an HTTPS URL without passwords. Leave blank to disconnect."
+                : "Use a direct HTTPS media link you have permission to watch.")
+        .setView(field)
+        .setNegativeButton("Cancel", null)
+        .setPositiveButton(
+            feed ? "Save" : "Play",
+            (d, w) -> {
+              String u = field.getText().toString().trim();
+              if (!Catalog.safe(u) && !(feed && u.isEmpty())) {
+                toast("Enter a valid HTTPS address.");
+                return;
+              }
+              if (feed) {
+                prefs.edit().putString("feed", u).apply();
+                refresh(true);
+              } else play(new Catalog.Item("Live", "Direct stream", "", u, ""), false);
+            })
+        .show();
+  }
+
+  void refresh(boolean force) {
+    int g = ++generation;
+    sources.clear();
+    state.clear();
+    sources.put("providers", Catalog.providers());
+    Library.Callback callback =
+        (id, list, msg) ->
+            runOnUiThread(
+                () -> {
+                  if (g != generation || isDestroyed()) return;
+                  sources.put(id, list);
+                  state.put(id, msg);
+                  merge();
+                });
+    String feed = prefs.getString("feed", "");
+    for (String id : new String[] {"US", "DO", "feed"}) {
+      boolean custom = id.equals("feed");
+      if (custom && feed.isEmpty()) continue;
+      state.put(id, "Loading…");
+      sources.put(id, new ArrayList<>());
+      library.load(
+          id,
+          custom
+              ? feed
+              : "https://iptv-org.github.io/iptv/countries/" + id.toLowerCase(Locale.ROOT) + ".m3u",
+          force,
+          callback);
+    }
+    merge();
+  }
+
+  void merge() {
+    all.clear();
+    for (List<Catalog.Item> block : sources.values()) all.addAll(block);
+    update();
+  }
+
+  String info(String id) {
+    String s = state.get(id);
+    return (s == null || s.isEmpty())
+        ? String.valueOf(sources.containsKey(id) ? sources.get(id).size() : 0)
+        : s;
+  }
+
+  void browse() {
+    LinearLayout header = row(false);
+    header.addView(text(TITLES[page], 26, TEXT, true), new LinearLayout.LayoutParams(0, -1, 1));
+    if (page == 1 || page == 2 || page == 9) {
+      header.addView(action("USA", () -> show(1), page == 1), -2, dp(36));
+      header.addView(action("Dominican Rep.", () -> show(2), page == 2), -2, dp(36));
+      header.addView(action("My channels", () -> show(9), page == 9), -2, dp(36));
+    } else if (page == 6 || page == 7) {
+      header.addView(action("Saved", () -> show(6), page == 6), -2, dp(36));
+      header.addView(action("History", () -> show(7), page == 7), -2, dp(36));
+    }
+    body.addView(header, -1, dp(60));
+    if (page == 8) {
+      search = new EditText(this);
+      search.setSingleLine();
+      search.setHint("Find a channel, sport, league, event or title");
+      search.setText(query);
+      search.setSelection(query.length());
+      search.setTextSize(17);
+      search.setTextColor(TEXT);
+      search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+      search.addTextChangedListener(
+          new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+
+            public void onTextChanged(CharSequence s, int a, int b, int c) {
+              query = s.toString();
+              update();
+              grid.setSelection(0);
+            }
+
+            public void afterTextChanged(Editable e) {}
+          });
+      search.setOnEditorActionListener(
+          (v, id, e) -> {
+            ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
+                .hideSoftInputFromWindow(v.getWindowToken(), 0);
+            grid.requestFocus();
+            return true;
+          });
+      body.addView(search, -1, dp(48));
+    }
+    status = text("", 13, SUB, false);
+    body.addView(status, -1, dp(34));
+    grid = new GridView(this);
+    grid.setNumColumns(4);
+    grid.setVerticalSpacing(dp(10));
+    grid.setHorizontalSpacing(dp(10));
+    grid.setSelector(new ColorDrawable(0));
+    grid.setVerticalScrollBarEnabled(false);
+    cards = new Cards();
+    grid.setAdapter(cards);
+    grid.setOnItemClickListener((p, v, i, id) -> detail(visible.get(i)));
+    grid.setOnItemLongClickListener(
+        (p, v, i, id) -> {
+          toggle(visible.get(i));
+          return true;
+        });
+    body.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1));
+    update();
+    if (search != null) search.requestFocus();
+    else if (!visible.isEmpty()) grid.requestFocus();
+    else if (!header.requestFocus()) nav.get(0).requestFocus();
+  }
+
+  Set<String> favorites() {
+    return new HashSet<>(prefs.getStringSet("saved", Collections.emptySet()));
+  }
+
+  String sportsOrder(Catalog.Item i) {
+    return i.kind.equals("Event") ? "0" + i.group : i.external() ? "1" + i.group : "2" + i.name;
+  }
+
+  void update() {
+    if (status == null) return;
+    if (page == 0 || page == 10) {
+      status.setText(
+          "1080p+ listings     •     US  "
+              + info("US")
+              + "     /     DO  "
+              + info("DO")
+              + (state.containsKey("feed") ? "     /     Catalog  " + info("feed") : "")
+              + "     •     Quality checked at playback");
+      return;
+    }
+    if (cards == null) return;
+    String prev =
+        grid.getSelectedItemPosition() >= 0 && grid.getSelectedItemPosition() < visible.size()
+            ? visible.get(grid.getSelectedItemPosition()).key
+            : null;
+    visible.clear();
+    visible.addAll(
+        Catalog.select(all, page, query, page == 7 ? WatchActivity.history(prefs) : favorites()));
+    if (page == 3)
+      Collections.sort(visible, (a, b) -> sportsOrder(a).compareToIgnoreCase(sportsOrder(b)));
+    cards.notifyDataSetChanged();
+    if (prev != null)
+      for (int n = 0; n < visible.size(); n++)
+        if (visible.get(n).key.equals(prev)) {
+          grid.setSelection(n);
+          break;
+        }
+    String hint = "Select for details    •    Hold OK to save";
+    if (page == 1 || page == 2)
+      hint = "1080p+ listings    •    Quality checked on play    •    Hold OK to save";
+    if (page >= 3 && page <= 5)
+      hint = "Provider links open externally. Access and quality depend on the provider.";
+    if (visible.isEmpty()) {
+      hint =
+          switch (page) {
+            case 6 -> "Hold OK on a channel or title to save it here.";
+            case 7 -> "Videos you play in WorldStream will appear here.";
+            case 8 -> "No matching titles. Try another search.";
+            case 9 -> "Add a channel catalog in Settings.";
+            default -> "No Full HD listings available.";
+          };
+    }
+    if (page == 1 || page == 2) {
+      String s = state.get(page == 1 ? "US" : "DO");
+      if (s != null && !s.isEmpty()) hint = s;
+    } else if (state.containsValue("Loading…")) hint += "    •    Loading…";
+    status.setText(visible.size() + "    /    " + hint);
+  }
+
+  class Cards extends BaseAdapter {
+    public int getCount() {
+      return visible.size();
+    }
+
+    public Object getItem(int i) {
+      return visible.get(i);
+    }
+
+    public long getItemId(int i) {
+      return i;
+    }
+
+    public View getView(int i, View recycled, ViewGroup parent) {
+      LinearLayout cell = (LinearLayout) recycled;
+      if (cell == null) {
+        cell = row(true);
+        cell.setLayoutParams(new AbsListView.LayoutParams(-1, dp(126)));
+        cell.setPadding(dp(13), dp(10), dp(12), dp(9));
+        LinearLayout top = row(false);
+        top.addView(text("", 12, MINT, true), new LinearLayout.LayoutParams(0, -1, 1));
+        ImageView logo = new ImageView(MainActivity.this);
+        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        top.addView(logo, dp(52), dp(32));
+        cell.addView(top, -1, dp(34));
+        TextView title = text("", 17, TEXT, true);
+        title.setMaxLines(2);
+        cell.addView(title, -1, dp(49));
+        cell.addView(text("", 12, SUB, false), -1, dp(23));
+        StateListDrawable bg = new StateListDrawable();
+        bg.addState(new int[] {android.R.attr.state_selected}, shape(0xff274569, 0xff1a2846, MINT));
+        bg.addState(new int[] {android.R.attr.state_pressed}, shape(0xff284966, 0xff203553, MINT));
+        bg.addState(new int[] {}, shape(0xff192844, 0xff101a2d, 0));
+        cell.setBackground(bg);
+      }
+      Catalog.Item item = visible.get(i);
+      LinearLayout top = (LinearLayout) cell.getChildAt(0);
+      ((TextView) top.getChildAt(0))
+          .setText((favorites().contains(item.key) ? "★   " : "") + item.label());
+      library.icon((ImageView) top.getChildAt(1), item.icon);
+      ((TextView) cell.getChildAt(1)).setText(item.name);
+      ((TextView) cell.getChildAt(2)).setText(item.group);
+      return cell;
+    }
+  }
+
+  void toggle(Catalog.Item item) {
+    Set<String> f = favorites();
+    boolean added = f.add(item.key);
+    if (!added) f.remove(item.key);
+    prefs.edit().putStringSet("saved", f).apply();
+    toast(added ? "Saved to My list" : "Removed from My list");
+    update();
+  }
+
+  void detail(Catalog.Item item) {
+    String msg =
+        item.group
+            + "\n\n"
+            + (item.external()
+                ? "Opens the official provider. An app, browser or subscription may be required."
+                : item.live()
+                    ? "Full HD or higher required. Only watch sources you’re authorized to access."
+                    : "Plays in WorldStream.");
+    new AlertDialog.Builder(this)
+        .setTitle(item.name)
+        .setMessage(msg)
+        .setPositiveButton(item.external() ? "Open provider" : "Play", (d, w) -> play(item, true))
+        .setNeutralButton(
+            favorites().contains(item.key) ? "Remove" : "Save", (d, w) -> toggle(item))
+        .setNegativeButton("Back", null)
+        .show();
+  }
+
+  void play(Catalog.Item item, boolean remember) {
+    if (item.external()) {
+      try {
+        startActivity(
+            new Intent(Intent.ACTION_VIEW, Uri.parse(item.url))
+                .addCategory(Intent.CATEGORY_BROWSABLE));
+      } catch (Exception e) {
+        new AlertDialog.Builder(this)
+            .setTitle("Open with a browser or provider app")
+            .setMessage(item.url)
+            .setPositiveButton("Close", null)
+            .show();
+      }
+    } else
+      startActivity(
+          new Intent(this, WatchActivity.class)
+              .putExtra("url", item.url)
+              .putExtra("live", item.live())
+              .putExtra("key", remember ? item.key : ""));
+  }
+
+  @Override
+  public void onBackPressed() {
+    if (page != 0) show(0);
+    else super.onBackPressed();
+  }
+
+  @Override
+  protected void onResume() {
+    super.onResume();
+    resumed = true;
+    if (!isPreview() && System.currentTimeMillis() - prefs.getLong("checked", 0) > 21600000L)
+      check(false);
+    update();
+  }
+
+  @Override
+  protected void onPause() {
+    resumed = false;
+    super.onPause();
+  }
+
+  @Override
+  protected void onDestroy() {
+    library.close();
+    super.onDestroy();
+  }
+
+  String read(String url) throws Exception {
+    HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+    c.setConnectTimeout(15000);
+    c.setReadTimeout(20000);
+    c.setRequestProperty("User-Agent", "WorldStreamTV");
+    try {
+      if (c.getResponseCode() == 404) return "";
+      return readResponse(c);
+    } finally {
+      c.disconnect();
+    }
+  }
+
+  String readResponse(HttpURLConnection c) throws Exception {
+    try (InputStream in = c.getInputStream();
+        ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+      byte[] b = new byte[8192];
+      int n;
+      while ((n = in.read(b)) != -1) {
+        out.write(b, 0, n);
+        if (out.size() > 12000000) throw new IOException("Response too large");
+      }
+      return out.toString("UTF-8");
+    }
+  }
+
+  String versionName() {
+    try {
+      return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+    } catch (Exception e) {
+      return "";
+    }
+  }
+
+  int installedVersion() {
+    try {
+      return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+    } catch (Exception e) {
+      return Integer.MAX_VALUE;
+    }
+  }
+
+  void toast(String s) {
+    Toast.makeText(this, s, Toast.LENGTH_LONG).show();
+  }
+
+  void check(boolean manual) {
+    if (isPreview()) {
+      if (manual) toast("Preview build. Signed updates are available in the release app.");
+      return;
+    }
+    if (checking) return;
+    checking = true;
+    if (manual) toast("Checking for updates…");
+    new Thread(
+            () -> {
+              try {
+                String raw = read(Release.LATEST);
+                Release next = raw.isEmpty() ? null : Release.parse(raw, installedVersion());
+                runOnUiThread(
+                    () -> {
+                      checking = false;
+                      if (isFinishing() || isDestroyed()) return;
+                      if (!resumed) return;
+                      prefs.edit().putLong("checked", System.currentTimeMillis()).apply();
+                      if (next == null) {
+                        if (manual)
+                          toast("No newer release found. Installed version " + versionName());
+                        return;
+                      }
+                      new AlertDialog.Builder(this)
+                          .setTitle("Update available")
+                          .setMessage("WorldStream TV  •  Build " + next.code + "\n" + next.notes)
+                          .setPositiveButton("Download", (d, w) -> download(next))
+                          .setNegativeButton("Later", null)
+                          .show();
+                    });
+              } catch (Exception e) {
+                runOnUiThread(
+                    () -> {
+                      checking = false;
+                      if (isFinishing() || isDestroyed()) return;
+                      if (manual) toast("Update check unavailable. Try again later.");
+                    });
+              }
+            })
+        .start();
+  }
+
+  void download(Release next) {
+    if (checking) return;
+    checking = true;
+    pending = null;
+    toast("Downloading update…");
+    new Thread(
+            () -> {
+              File f = null;
+              try {
+                int code = next.code;
+                java.security.MessageDigest digest =
+                    java.security.MessageDigest.getInstance("SHA-256");
+                long total = 0;
+                File dir = new File(getCacheDir(), "updates");
+                dir.mkdirs();
+                f = new File(dir, "update.apk");
+                HttpURLConnection c = (HttpURLConnection) new URL(next.url).openConnection();
+                c.setRequestProperty("User-Agent", "WorldStreamTV");
+                c.setConnectTimeout(15000);
+                c.setReadTimeout(30000);
+                try (InputStream in = c.getInputStream();
+                    FileOutputStream out = new FileOutputStream(f)) {
+                  byte[] b = new byte[16384];
+                  int n;
+
+                  while ((n = in.read(b)) != -1) {
+                    total += n;
+                    if (total > next.size) throw new IOException("APK too large");
+                    digest.update(b, 0, n);
+                    out.write(b, 0, n);
+                  }
+                } finally {
+                  c.disconnect();
+                }
+                if (!next.matches(total, digest.digest()))
+                  throw new IOException("APK download mismatch");
+                PackageManager pm = getPackageManager();
+                PackageInfo p =
+                    pm.getPackageArchiveInfo(f.getPath(), PackageManager.GET_SIGNATURES);
+                PackageInfo current =
+                    pm.getPackageInfo(getPackageName(), PackageManager.GET_SIGNATURES);
+                if (p == null
+                    || !getPackageName().equals(p.packageName)
+                    || p.versionCode != code
+                    || p.versionCode <= current.versionCode
+                    || p.signatures == null
+                    || p.signatures.length == 0
+                    || !Arrays.equals(p.signatures, current.signatures))
+                  throw new IOException("Package/signature mismatch");
+                final File ready = f;
+                runOnUiThread(
+                    () -> {
+                      checking = false;
+                      if (isFinishing() || isDestroyed()) return;
+                      pending = ready;
+                      install();
+                    });
+              } catch (Exception e) {
+                if (f != null) f.delete();
+                runOnUiThread(
+                    () -> {
+                      checking = false;
+                      if (isFinishing() || isDestroyed()) return;
+                      toast("Update failed verification or download.");
+                    });
+              }
+            })
+        .start();
+  }
+
+  void install() {
+    if (pending == null || !pending.isFile()) return;
+    if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+      new AlertDialog.Builder(this)
+          .setTitle("Allow app updates")
+          .setMessage("Allow WorldStream TV to install updates, then return to the app.")
+          .setPositiveButton(
+              "Settings",
+              (d, w) -> {
+                try {
+                  startActivityForResult(
+                      new Intent(
+                          Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                          Uri.parse("package:" + getPackageName())),
+                      7);
+                } catch (Exception ex) {
+                  toast("Enable installation permission in device settings.");
+                }
+              })
+          .setNegativeButton("Cancel", null)
+          .show();
+      return;
+    }
+    Intent i = new Intent(Intent.ACTION_VIEW);
+    i.setDataAndType(
+        FileProvider.getUriForFile(this, getPackageName() + ".updates", pending),
+        "application/vnd.android.package-archive");
+    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+    try {
+      startActivity(i);
+    } catch (Exception e) {
+      toast("Installer unavailable.");
+    }
+  }
+
+  @Override
+  protected void onActivityResult(int request, int result, Intent data) {
+    super.onActivityResult(request, result, data);
+    if (request == 7
+        && Build.VERSION.SDK_INT >= 26
+        && getPackageManager().canRequestPackageInstalls()) install();
+  }
 }
