@@ -1,7 +1,7 @@
 {
-  "code": 20204,
-  "version": "2.2.4",
-  "blob": "670904c1760b9f46fdb1b12c2788c02b08a5d779",
-  "sha256": "7bc38b538e3e82a2fb6bd1c0960b5026bcde5a012e6761c97369e68846ef9c44",
-  "notes": "WorldStream TV 2.2.4 targets scrolling inside movie panels and reduces browsing effects. Hold Down at the edge or use Channel Down. Hold OK and choose Audio to check Android audio capabilities. TV player is available for compatible direct videos. Surround and Dolby Atmos depend on the source, web player, TV and sound system. Test audio on your receiver."
+  "code": 20205,
+  "version": "2.2.5",
+  "blob": "2d871bb8c1ee0769aa1b3e27e50f0c9dd3cd34ca",
+  "sha256": "07bd03a0995e747d72c569eaf07f743ed29577070dbf498cae0278d6e7b4b507",
+  "notes": "Paste a ShuttleTV /watch/ link in the paired Telegram bot. Refresh directories, select Movies or TV Shows, then choose Play. Direct MP4 and HLS sources use the TV player when verified. Web-only titles open their exact page. Hold OK and select Servers to switch available CineSrc sources. Playback availability depends on the provider. Use only content you are authorized to watch."
 }

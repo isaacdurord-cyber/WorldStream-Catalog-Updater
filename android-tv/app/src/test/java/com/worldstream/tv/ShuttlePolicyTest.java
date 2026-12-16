@@ -98,4 +98,68 @@ public class ShuttlePolicyTest {
     assertEquals(0, TvAudio.preferences(0).length);
     assertArrayEquals(new String[] {"audio/ac3"}, TvAudio.preferences(1));
   }
+
+  @Test
+  public void watchLinksHaveExactOriginAndPath() {
+    assertTrue(ShuttlePolicy.watch("https://shuttletv.pk/watch/2691?s=1&e=1"));
+    assertTrue(ShuttlePolicy.watch("https://shuttletv.pk/watch/1"));
+    for (String u :
+        new String[] {
+          null,
+          "",
+          "http://shuttletv.pk/watch/5",
+          "https://shuttletv.pk.evil.org/watch/1",
+          "https://shuttletv.pk/watch/1?foo=2",
+          "https://shuttletv.pk/watch/1?s=1",
+          "https://shuttletv.pk/watch/1?s=1&e=0",
+          "https://shuttletv.pk/watch/1?e=2&s=1",
+          "https://shuttletv.pk/watch/1#x"
+        }) assertFalse(u, ShuttlePolicy.watch(u));
+  }
+
+  @Test
+  public void webOnlyEntriesNeverGoToMedia3() throws Exception {
+    org.json.JSONObject r =
+        new org.json.JSONObject()
+            .put("title", "Pilot")
+            .put("type", "episode")
+            .put("watch_page", "https://shuttletv.pk/watch/2691?s=1&e=1")
+            .put("playable", false);
+    org.json.JSONObject body =
+        new org.json.JSONObject().put("items", new org.json.JSONArray().put(r));
+    Catalog.Item i = Catalog.feed(body.toString()).get(0);
+    assertEquals("", i.url);
+    assertEquals("Show", i.kind);
+    assertTrue(ShuttlePolicy.watch(i.watchPage));
+    r.put("type", "movie");
+    assertTrue(Catalog.feed(body.toString()).isEmpty());
+    r.put("type", "episode").put("watch_page", "https://external.example/watch/12");
+    assertTrue(Catalog.feed(body.toString()).isEmpty());
+  }
+
+  @Test
+  public void stableDirectSourcesGetSafeBackups() throws Exception {
+    org.json.JSONObject row =
+        new org.json.JSONObject()
+            .put("title", "Sample")
+            .put("type", "movie")
+            .put("watch_page", "https://shuttletv.pk/watch/12")
+            .put("playable", true)
+            .put("playback_url", "https://cdn.example.org/video.m3u8")
+            .put(
+                "backups",
+                new org.json.JSONArray()
+                    .put("https://cdn.example.org/other.mp4")
+                    .put("file:///video.mp4")
+                    .put("https://cdn.example.org/temp.mp4?token=123"));
+    Catalog.Item i =
+        Catalog.feed(
+                new org.json.JSONObject()
+                    .put("items", new org.json.JSONArray().put(row))
+                    .toString())
+            .get(0);
+    assertEquals("Movie", i.kind);
+    assertEquals("https://cdn.example.org/video.m3u8", i.url);
+    assertEquals(1, i.backups.size());
+  }
 }

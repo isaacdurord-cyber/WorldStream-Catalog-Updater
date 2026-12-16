@@ -1,6 +1,12 @@
-# WorldStream TV 2.2.4
+# WorldStream TV 2.2.5
 
-WorldStream TV is the production package com.worldstream.tv, build 20204. It targets Android-based television devices running API 23 or higher. For a first installation, use WorldStreamTV-20204.apk. On 2.2.3 choose Settings → Check for updates to install this patch in place. Keep WorldStream Preview installed until your catalog works in the new app. The two packages have separate data. If Android refuses to replace a legacy app with a different signature, keep its data and check which package is installed before uninstalling anything.
+WorldStream TV is the production package com.worldstream.tv, build 20205. It targets Android-based television devices running API 23 or higher. For a first installation, use WorldStreamTV-20205.apk. On 2.2.4 choose Settings → Check for updates to install this patch in place. Keep WorldStream Preview installed until your catalog works in the new app. The two packages have separate data. If Android refuses to replace a legacy app with a different signature, keep its data and check which package is installed before uninstalling anything.
+
+## Telegram watch links
+
+Paste a clean HTTPS ShuttleTV watch URL in your paired private bot. Use /check followed by a space and the URL to test without saving. A movie uses /watch/ID. An episode uses /watch/ID?s=1&e=1. Use /show My Series S01E01 | URL or /movie My Title | URL to set a custom name. If the site sends a generic title, the bot uses the numeric ID. On the TV choose Settings → Refresh directories, select Movies or TV Shows, and open the title. Playback begins only after you choose Play.
+
+If the page publishes stable direct MP4 or HLS sources, the bot checks a bounded sample, ranks working choices by advertised resolution and keeps backups. The native player tries the next verified source if startup fails. For web-only entries the app opens the exact page, where the provider controls access, quality, and availability. Hold OK and select Servers to pick among the embedded player's visible options. If the provider prompts you, choose Continue or Start over first. If the menu is unavailable, use the cloud icon in the player. A server label does not guarantee that a stream is available. Use only media you have permission to watch.
 
 ## Watching on ShuttleTV
 
@@ -65,7 +71,7 @@ Before a release, test the D-pad, search and Back flow, a 720-only rejection, mi
 
 The WorldStream TV workflow runs tests, lint and builds for both variants on relevant pushes to main and pull requests. Only a matching release approval on main can publish an APK. Pull requests cannot publish.
 
-1. Bump versionCode and versionName together in android-tv/app/build.gradle. For example, the next patch after 2.2.4 could be 2.2.5 with code 20205.
+1. Bump versionCode and versionName together in android-tv/app/build.gradle. For example, the next patch after 2.2.5 could be 2.2.6 with code 20206.
 2. Build, test and sign the release locally on the signing PC using the original WorldStream certificate. Keep the private key and password out of this repository.
 3. With approval to release, upload the signed bytes as a Git blob to this repository. Set android-tv/approved-release.json to its blob ID, the file's SHA-256 digest, version, numeric code and notes. Push to main. The temporary blob must be available until publication. If it expires, upload the same signed bytes before rerunning the workflow.
 4. GitHub checks the rebuilt version, file hash, package, certificate and version progression. It then publishes a release tagged tv-<versionCode> with asset WorldStreamTV-<versionCode>.apk and its checksum. Never replace existing release assets. The app reads the latest release. Re-run the workflow from Actions if a transient error prevents publication.

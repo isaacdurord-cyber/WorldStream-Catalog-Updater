@@ -558,6 +558,13 @@ public final class MainActivity extends Activity {
                 : item.live()
                     ? "Full HD or higher required. Only watch sources you’re authorized to access."
                     : "Plays in WorldStream.");
+    if (!item.watchPage.isEmpty())
+      msg =
+          item.url.isEmpty()
+              ? "Opens this title in ShuttleTV. Hold OK and choose Servers to switch sources."
+              : "Verified direct source • "
+                  + item.backups.size()
+                  + " backup(s). ShuttleTV is available if the player cannot start.";
     new AlertDialog.Builder(this)
         .setTitle(item.name)
         .setMessage(msg)
@@ -569,6 +576,13 @@ public final class MainActivity extends Activity {
   }
 
   void play(Catalog.Item item, boolean remember) {
+    if (!item.watchPage.isEmpty() && item.url.isEmpty()) {
+      startActivity(
+          new Intent(this, ShuttleActivity.class)
+              .putExtra("watchPage", item.watchPage)
+              .putExtra("key", item.key));
+      return;
+    }
     if (item.external()) {
       try {
         startActivity(
@@ -585,6 +599,8 @@ public final class MainActivity extends Activity {
       startActivity(
           new Intent(this, WatchActivity.class)
               .putExtra("url", item.url)
+              .putExtra("watchPage", item.watchPage)
+              .putStringArrayListExtra("backups", item.backups)
               .putExtra("live", item.live())
               .putExtra("key", remember ? item.key : ""));
   }

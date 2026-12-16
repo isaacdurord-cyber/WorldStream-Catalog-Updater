@@ -64,4 +64,14 @@ final class ShuttlePolicy {
       return false;
     }
   }
+
+  static boolean watch(String url) {
+    return url != null
+        && url.matches(
+            "https://shuttletv\\.pk/watch/[1-9][0-9]{0,9}(?:\\?s=(?:0|[1-9][0-9]{0,3})&e=[1-9][0-9]{0,3})?");
+  }
+
+  static boolean stable(String url) {
+    return directMedia(url) && !url.contains("?") && url.matches("(?i).+\\.(mp4|m3u8)");
+  }
 }

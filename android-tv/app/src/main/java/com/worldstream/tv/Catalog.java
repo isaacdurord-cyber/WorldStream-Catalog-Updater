@@ -37,6 +37,9 @@ final class Catalog {
   static class Item {
     final String kind, name, group, url, icon, key, search;
 
+    String watchPage = "";
+    final ArrayList<String> backups = new ArrayList<>();
+
     Item(String k, String n, String g, String u, String i) {
       kind = k;
       name = n;
@@ -130,10 +133,32 @@ final class Catalog {
     List<Item> out = new ArrayList<>();
     for (int i = 0; i < rows.length() && out.size() < 2000; i++) {
       JSONObject o = rows.optJSONObject(i);
-      if (o == null || !o.optBoolean("playable", false)) continue;
-      String url = o.optString("playback_url", ""), name = o.optString("title", "").trim();
-      if (!safe(url) || name.isEmpty()) continue;
-      String type = o.optString("type"), group = o.optString("genre", ""), k;
+      if (o == null) continue;
+      String page = o.optString("watch_page", ""),
+          type = o.optString("type"),
+          name = o.optString("title", "").trim();
+      if (name.isEmpty()) continue;
+      if (!page.isEmpty()) {
+        if (!ShuttlePolicy.watch(page) || !(page.contains("?") ? "episode" : "movie").equals(type))
+          continue;
+        String direct = o.optBoolean("playable", false) ? o.optString("playback_url", "") : "";
+        if (!ShuttlePolicy.stable(direct)) direct = "";
+        Item item =
+            new Item(type.equals("episode") ? "Show" : "Movie", name, "ShuttleTV", direct, "");
+        item.watchPage = page;
+        JSONArray backups = o.optJSONArray("backups");
+        if (!direct.isEmpty() && backups != null)
+          for (int b = 0; b < Math.min(4, backups.length()); b++) {
+            String url = backups.optString(b, "");
+            if (ShuttlePolicy.stable(url) && !direct.equals(url) && !item.backups.contains(url))
+              item.backups.add(url);
+          }
+        out.add(item);
+        continue;
+      }
+      String url = o.optString("playback_url", "");
+      if (!o.optBoolean("playable", false) || !safe(url)) continue;
+      String group = o.optString("genre", ""), k;
       switch (type) {
         case "event":
           String sport = o.optString("sport", "").trim(), league = o.optString("league", "").trim();

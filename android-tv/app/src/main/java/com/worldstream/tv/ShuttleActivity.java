@@ -60,6 +60,7 @@ public final class ShuttleActivity extends Activity {
     button("Search", this::search);
     button("Play / Pause", () -> media(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
     button("Fullscreen", this::fullscreen);
+    button("Servers", this::servers);
     button("Audio", this::audio);
     button(
         "Reload",
@@ -114,7 +115,20 @@ public final class ShuttleActivity extends Activity {
           }
         });
     tools();
-    web.loadUrl(ShuttlePolicy.HOME);
+    try {
+      if (androidx.webkit.WebViewFeature.isFeatureSupported(
+          androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
+        androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
+            web, ServerPicker.FRAME, java.util.Collections.singleton("https://cinesrc.st"));
+        frameSupport = true;
+      }
+    } catch (RuntimeException unsupported) {
+      frameSupport = false;
+    }
+    String watch = getIntent().getStringExtra("watchPage");
+    boolean imported = ShuttlePolicy.watch(watch);
+    if (imported && !getIntent().getBooleanExtra("webOnly", false)) requested = watch;
+    web.loadUrl(imported ? watch : ShuttlePolicy.HOME);
     root.postDelayed(
         () -> {
           if (web != null && !failed && progress.getVisibility() == View.VISIBLE)
@@ -126,7 +140,7 @@ public final class ShuttleActivity extends Activity {
   private View button(String label, Runnable op) {
     TextView v = new TextView(this);
     v.setText(label);
-    v.setTextSize(14);
+    v.setTextSize(13);
     v.setGravity(Gravity.CENTER);
     v.setTextColor(Color.WHITE);
     v.setFocusable(true);
@@ -257,6 +271,7 @@ public final class ShuttleActivity extends Activity {
         return;
       }
       cancelScroll();
+      pickerGeneration++;
       searchGeneration++;
       expanded = false;
       failed = false;
@@ -267,6 +282,7 @@ public final class ShuttleActivity extends Activity {
     @Override
     public void onPageFinished(WebView v, String url) {
       installPage();
+      if (requested != null) checkPublicVideo(0);
       progress.setVisibility(View.GONE);
       if (!failed && toolbar)
         hint("Hold Down to scroll   •   OK selects   •   Hold OK for controls");
@@ -454,6 +470,14 @@ public final class ShuttleActivity extends Activity {
 
   private void media(int key) {
     page();
+    String name =
+        switch (key) {
+          case KeyEvent.KEYCODE_MEDIA_PLAY -> "play";
+          case KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_STOP -> "pause";
+          case KeyEvent.KEYCODE_MEDIA_REWIND -> "back";
+          case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> "forward";
+          default -> "toggle";
+        };
     String command =
         switch (key) {
           case KeyEvent.KEYCODE_MEDIA_PLAY -> "v.play()";
@@ -463,7 +487,13 @@ public final class ShuttleActivity extends Activity {
           default -> "v.paused?v.play():v.pause()";
         };
     web.evaluateJavascript(
-        "(()=>{" + PLAYER + "if(!v)return false;" + command + ";return true})()",
+        "(()=>{"
+            + PLAYER
+            + "if(!v)return !!window.__wsPick && window.__wsPick.media('"
+            + name
+            + "');"
+            + command
+            + ";return true})()",
         result -> {
           if (web == null || "true".equals(result)) return;
           sendKey(
@@ -515,10 +545,120 @@ public final class ShuttleActivity extends Activity {
   private boolean scrolling, pendingPage;
   private float pendingX, pendingY;
 
+  private String requested;
+  private boolean frameSupport, running;
+  private int pickerGeneration;
+
+  private void servers() {
+    if (!running || web == null) return;
+    int generation = ++pickerGeneration;
+    installPage();
+    if (!frameSupport) {
+      page();
+      hint("Use the cloud icon in the player to pick a server.");
+      return;
+    }
+    web.evaluateJavascript(
+        "!!window.__wsPick && window.__wsPick.list()",
+        result -> {
+          if (generation != pickerGeneration || !running || web == null) return;
+          if ("true".equals(result)) readServers(generation, 0);
+          else {
+            page();
+            hint("Start the web player first, or choose a source using its controls.");
+          }
+        });
+  }
+
+  private void readServers(int generation, int attempt) {
+    if (generation != pickerGeneration || !running || web == null) return;
+    web.evaluateJavascript(
+        "window.__wsPick&&window.__wsPick.names",
+        json -> {
+          if (generation != pickerGeneration || !running || web == null) return;
+          if ((json == null || json.equals("null")) && attempt < 14) {
+            web.postDelayed(() -> readServers(generation, attempt + 1), 140);
+            return;
+          }
+          try {
+            org.json.JSONArray a = new org.json.JSONArray(json == null ? "[]" : json);
+            if (a.length() > 0 && a.length() <= 24) {
+              String[] names = new String[a.length()];
+              for (int i = 0; i < a.length(); i++) names[i] = a.getString(i);
+              new AlertDialog.Builder(this)
+                  .setTitle("Streaming servers")
+                  .setItems(
+                      names,
+                      (dialog, index) -> {
+                        if (web == null || generation != pickerGeneration) return;
+                        web.evaluateJavascript(
+                            "window.__wsPick&&window.__wsPick.choose("
+                                + JSONObject.quote(names[index])
+                                + ")",
+                            null);
+                        page();
+                        hint("Selected " + names[index] + "   •   Hold OK to switch servers");
+                      })
+                  .setOnCancelListener(
+                      d -> {
+                        if (web != null)
+                          web.evaluateJavascript("window.__wsPick&&window.__wsPick.cancel()", null);
+                      })
+                  .show();
+              return;
+            }
+          } catch (org.json.JSONException ignored) {
+          }
+          page();
+          hint("Use the player’s cloud icon to select a server.");
+        });
+  }
+
+  // Only use a public direct video the main document has loaded and decoded.
+  // Iframe-only and MediaSource players keep playing in their own controls.
+  private void checkPublicVideo(int attempt) {
+    if (!running
+        || requested == null
+        || web == null
+        || failed
+        || !requested.equals(web.getUrl())
+        || attempt > 12) return;
+    web.evaluateJavascript(
+        "(()=>{"
+            + PLAYER
+            + "if(!v||v.mediaKeys||v.srcObject||v.readyState<2||!Number.isFinite(v.duration)||v.duration<60)return"
+            + " '';return v.currentSrc})()",
+        r -> {
+          if (web == null || !running || requested == null || !requested.equals(web.getUrl()))
+            return;
+          String url = "";
+          try {
+            url = new org.json.JSONArray("[" + r + "]").optString(0, "");
+          } catch (org.json.JSONException ignored) {
+          }
+          if (ShuttlePolicy.stable(url) && hasWindowFocus()) {
+            requested = null;
+            web.evaluateJavascript(
+                "document.querySelectorAll('video').forEach(v=>v.pause())", null);
+            startActivity(
+                new android.content.Intent(this, WatchActivity.class)
+                    .putExtra("url", url)
+                    .putExtra("key", getIntent().getStringExtra("key"))
+                    .putExtra("live", false)
+                    .putExtra("webPosition", 0L));
+          } else web.postDelayed(() -> checkPublicVideo(attempt + 1), 1000);
+        });
+  }
+
   private void installPage() {
     if (web == null || failed || !ShuttlePolicy.allowed(web.getUrl())) return;
     web.evaluateJavascript(
-        ShuttlePage.SCRIPT + ";if(window.__worldTV)window.__worldTV.setAudio(" + audioFlags + ");",
+        ServerPicker.PAGE
+            + ";"
+            + ShuttlePage.SCRIPT
+            + ";if(window.__worldTV)window.__worldTV.setAudio("
+            + audioFlags
+            + ");",
         null);
   }
 
@@ -752,6 +892,19 @@ public final class ShuttleActivity extends Activity {
           KeyEvent.KEYCODE_DPAD_UP,
           KeyEvent.KEYCODE_DPAD_DOWN:
         if (toolbar) {
+          if (k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT) {
+            if (first) {
+              int i = Math.max(0, bar.indexOfChild(getCurrentFocus()));
+              int next =
+                  Math.max(
+                      0,
+                      Math.min(
+                          bar.getChildCount() - 1,
+                          i + (k == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1)));
+              bar.getChildAt(next).requestFocus();
+            }
+            return true;
+          }
           if (k == KeyEvent.KEYCODE_DPAD_DOWN) {
             if (first) page();
             return true;
@@ -815,6 +968,8 @@ public final class ShuttleActivity extends Activity {
 
   @Override
   protected void onPause() {
+    running = false;
+    pickerGeneration++;
     stopMoving();
     searchGeneration++;
     root.removeCallbacks(longOk);
@@ -822,6 +977,7 @@ public final class ShuttleActivity extends Activity {
     if (web != null) {
       web.evaluateJavascript(
           "document.querySelectorAll('video,audio').forEach(v=>v.pause())", null);
+      web.evaluateJavascript("window.__wsPick&&window.__wsPick.media('pause')", null);
       web.onPause();
     }
     cancelScroll();
@@ -831,6 +987,7 @@ public final class ShuttleActivity extends Activity {
   @Override
   protected void onResume() {
     super.onResume();
+    running = true;
     if (web != null) {
       web.onResume();
       audioFlags = TvAudio.support(this);

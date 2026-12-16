@@ -199,6 +199,30 @@ public final class WatchActivity extends Activity implements Player.Listener {
 
   private void fail(String msg) {
     if (blocked || player == null || isFinishing()) return;
+    if (!strict && !started && !isFinishing()) {
+      ArrayList<String> alternatives = getIntent().getStringArrayListExtra("backups");
+      if (alternatives != null && !alternatives.isEmpty()) {
+        String next = alternatives.remove(0);
+        if (ShuttlePolicy.stable(next)) {
+          release();
+          getIntent().putExtra("url", next).putStringArrayListExtra("backups", alternatives);
+          Toast.makeText(this, "Trying the next verified source…", Toast.LENGTH_SHORT).show();
+          open();
+          return;
+        }
+      }
+      String page = getIntent().getStringExtra("watchPage");
+      if (ShuttlePolicy.watch(page)) {
+        blocked = true;
+        startActivity(
+            new Intent(this, ShuttleActivity.class)
+                .putExtra("watchPage", page)
+                .putExtra("key", key)
+                .putExtra("webOnly", true));
+        finish();
+        return;
+      }
+    }
     blocked = true;
     player.pause();
     cover.setVisibility(View.VISIBLE);
