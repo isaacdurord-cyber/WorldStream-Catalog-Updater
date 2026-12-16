@@ -85,7 +85,7 @@ public final class ShuttleActivity extends Activity {
     ring.setShape(GradientDrawable.OVAL);
     ring.setColor(0x994ffcd7);
     ring.setStroke(dp(2), Color.WHITE);
-    cursor.setElevation(dp(5));
+
     cursor.setBackground(ring);
     stage.addView(cursor, dp(19), dp(19));
     web.setBackgroundColor(0xff070c18);
@@ -173,6 +173,7 @@ public final class ShuttleActivity extends Activity {
   }
 
   private void tools() {
+    stopMoving();
     hideKeyboard();
     toolbar = true;
     bar.setVisibility(View.VISIBLE);
@@ -182,6 +183,7 @@ public final class ShuttleActivity extends Activity {
   }
 
   private void page() {
+    stopMoving();
     toolbar = false;
     bar.setVisibility(View.GONE);
     (custom == null ? web : custom).requestFocus();
@@ -192,8 +194,10 @@ public final class ShuttleActivity extends Activity {
     cursor.setX(x - dp(9));
     cursor.setY(y - dp(9));
     cursor.setVisibility(View.VISIBLE);
-    cursor.removeCallbacks(hide);
-    cursor.postDelayed(hide, 3000);
+    if (direction == 0) {
+      cursor.removeCallbacks(hide);
+      cursor.postDelayed(hide, 3000);
+    }
   }
 
   private final class Client extends WebViewClient {
@@ -227,7 +231,29 @@ public final class ShuttleActivity extends Activity {
             "Blocked",
             null,
             new java.io.ByteArrayInputStream(new byte[0]));
+      if (!r.isForMainFrame() && ShuttlePolicy.unnecessary(r.getUrl().getHost()))
+        return new WebResourceResponse(
+            "text/plain",
+            "UTF-8",
+            204,
+            "No Content",
+            null,
+            new java.io.ByteArrayInputStream(new byte[0]));
       return null;
+    }
+
+    @Override
+    public void onPageCommitVisible(WebView v, String url) {
+      if (!failed && ShuttlePolicy.allowed(url)) {
+        // Leave video controls, loading spinners, and player iframes alone.
+        v.evaluateJavascript(
+            "(()=>{if(!document.head||document.getElementById('ws-light'))return;const"
+                + " style=document.createElement('style');style.id='ws-light';style.textContent='html{scroll-behavior:auto!important}"
+                + " [class*=backdrop-blur],header,nav{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}"
+                + " a,img,button,[class*=transition]{transition-duration:0s!important}"
+                + " [class*=animate-pulse],[class*=animate-ping]{animation:none!important}';document.head.appendChild(style)})()",
+            null);
+      }
     }
 
     @Override
@@ -237,6 +263,7 @@ public final class ShuttleActivity extends Activity {
         error("External page blocked. Press Back to return.");
         return;
       }
+      searchGeneration++;
       expanded = false;
       failed = false;
       notice.setVisibility(View.GONE);
@@ -253,7 +280,13 @@ public final class ShuttleActivity extends Activity {
     @Override
     public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
       if (r.isForMainFrame())
-        error("ShuttleTV is unavailable. Check your connection and choose Reload.");
+        error(
+            switch (e.getErrorCode()) {
+              case ERROR_HOST_LOOKUP ->
+                  "TV could not find shuttletv.pk. Check the network and choose Reload.";
+              case ERROR_TIMEOUT -> "ShuttleTV timed out. Choose Reload or Movies.";
+              default -> "ShuttleTV is unavailable. Check your connection and choose Reload.";
+            });
     }
 
     @Override
@@ -374,41 +407,45 @@ public final class ShuttleActivity extends Activity {
     query.requestFocus();
   }
 
+  private int searchGeneration;
+
   private void submit(String q) {
     page();
     if (q.isEmpty() || failed || !ShuttlePolicy.allowed(web.getUrl())) return;
-    String text = JSONObject.quote(q);
-    String find =
-        "Array.from(document.querySelectorAll('input')).find(i=>i.offsetWidth&&/search|find|movie|title/i.test([i.type,i.placeholder,i.name,i.getAttribute('aria-label')].join('"
-            + " ')))";
+    findSearch(JSONObject.quote(q), ++searchGeneration, 0);
+  }
+
+  // Use a visible field immediately. Only retry for a panel still opening.
+  private void findSearch(String query, int generation, int attempt) {
+    if (web == null
+        || failed
+        || generation != searchGeneration
+        || !ShuttlePolicy.allowed(web.getUrl())) return;
+    String js =
+        "(()=>{let"
+            + " i=Array.from(document.querySelectorAll('input:not([disabled])')).find(i=>/search|find|movie|title/i.test([i.type,i.placeholder,i.name,i.getAttribute('aria-label')].join('"
+            + " '))&&i.offsetWidth);if(!i){if("
+            + (attempt == 0)
+            + "){let"
+            + " b=Array.from(document.querySelectorAll('button,[role=button],a')).find(b=>/search/i.test([b.title,b.getAttribute('aria-label'),b.textContent,b.className].join('"
+            + " '))&&b.offsetWidth);if(b)b.click()}return false;}"
+            + "if(!i.form||!i.form.requestSubmit)i.focus();Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(i,"
+            + query
+            + ");i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new"
+            + " Event('change',{bubbles:true}));if(i.form&&i.form.requestSubmit)i.form.requestSubmit();else"
+            + " return 'enter';return true})()";
     web.evaluateJavascript(
-        "(()=>{if("
-            + find
-            + ")return;let"
-            + " b=Array.from(document.querySelectorAll('button,[role=button],a')).find(b=>b.offsetWidth&&/search/i.test([b.title,b.getAttribute('aria-label'),b.innerText,b.className].join('"
-            + " ')));if(b)b.click()})()",
-        null);
-    web.postDelayed(
-        () -> {
-          if (web == null || failed || !ShuttlePolicy.allowed(web.getUrl())) return;
-          web.evaluateJavascript(
-              "(()=>{let i="
-                  + find
-                  + ";if(!i)return"
-                  + " false;if(!i.form||!i.form.requestSubmit)i.focus();Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(i,"
-                  + text
-                  + ");i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new"
-                  + " Event('change',{bubbles:true}));if(i.form&&i.form.requestSubmit)i.form.requestSubmit();else"
-                  + " return 'enter';return true})()",
-              result -> {
-                if (web == null) return;
-                web.postDelayed(this::hideKeyboard, 250);
-                if ("\"enter\"".equals(result)) sendKey(KeyEvent.KEYCODE_ENTER);
-                else if (!"true".equals(result))
-                  hint("Select the site's search field with OK to type.");
-              });
-        },
-        450);
+        js,
+        result -> {
+          if (web == null || generation != searchGeneration) return;
+          if ("false".equals(result) && attempt < 4) {
+            web.postDelayed(() -> findSearch(query, generation, attempt + 1), 65L << attempt);
+            return;
+          }
+          if ("\"enter\"".equals(result)) sendKey(KeyEvent.KEYCODE_ENTER);
+          else if (!"true".equals(result)) hint("Select the site's search field with OK to type.");
+          web.postDelayed(this::hideKeyboard, 150);
+        });
   }
 
   private void sendKey(int code) {
@@ -491,21 +528,65 @@ public final class ShuttleActivity extends Activity {
     point();
   }
 
-  private void move(int code, int count) {
-    int step = dp(ShuttlePolicy.stride(count));
-    int dx =
+  // Move once for a tap. Drive holds from display frames, independent of the
+  // remote's key-repeat delay and frequency. Ignore queued repeats after release.
+  private int direction;
+  private long pressedAt, lastFrame;
+  private float density;
+  private final Runnable motion =
+      new Runnable() {
+        public void run() {
+          if (direction == 0 || toolbar || web == null) return;
+          long now = SystemClock.uptimeMillis();
+          float distance = ShuttlePolicy.distance(now - pressedAt, now - lastFrame);
+          lastFrame = now;
+          if (distance > 0) move(direction, distance * density);
+          if (direction != 0) stage.postOnAnimation(this);
+        }
+      };
+
+  private void stopMoving() {
+    direction = 0;
+    if (cursor != null) {
+      cursor.removeCallbacks(hide);
+      cursor.postDelayed(hide, 3000);
+    }
+    if (stage != null) stage.removeCallbacks(motion);
+  }
+
+  @Override
+  public void onWindowFocusChanged(boolean focus) {
+    super.onWindowFocusChanged(focus);
+    if (!focus) {
+      stopMoving();
+      if (root != null) root.removeCallbacks(longOk);
+    }
+  }
+
+  private void beginMove(int k) {
+    stopMoving();
+    cursor.removeCallbacks(hide);
+    direction = k;
+    pressedAt = lastFrame = SystemClock.uptimeMillis();
+    density = getResources().getDisplayMetrics().density;
+    move(k, ShuttlePolicy.TAP * density);
+    if (direction != 0) stage.postOnAnimationDelayed(motion, 120);
+  }
+
+  private void move(int code, float step) {
+    float dx =
         code == KeyEvent.KEYCODE_DPAD_LEFT ? -step : code == KeyEvent.KEYCODE_DPAD_RIGHT ? step : 0;
-    int dy =
+    float dy =
         code == KeyEvent.KEYCODE_DPAD_UP ? -step : code == KeyEvent.KEYCODE_DPAD_DOWN ? step : 0;
     float nx = x + dx, ny = y + dy;
     x = Math.max(2, Math.min(stage.getWidth() - 2, nx));
     y = Math.max(2, Math.min(stage.getHeight() - 2, ny));
-    if (custom == null && (y != ny || x != nx)) {
-      if (ny < 0 && !web.canScrollVertically(-1) && !expanded) {
+    if (custom == null && !expanded && (y != ny || x != nx)) {
+      if (ny < 0 && !web.canScrollVertically(-1)) {
         tools();
         return;
       }
-      web.scrollBy(dx * 3, dy * 3);
+      web.scrollBy(Math.round(dx * 1.25f), Math.round(dy * 1.25f));
     }
     point();
   }
@@ -524,6 +605,19 @@ public final class ShuttleActivity extends Activity {
           KeyEvent.KEYCODE_MEDIA_REWIND,
           KeyEvent.KEYCODE_MEDIA_STOP:
         if (first) media(k);
+        return true;
+      case KeyEvent.KEYCODE_PAGE_DOWN,
+          KeyEvent.KEYCODE_CHANNEL_DOWN,
+          KeyEvent.KEYCODE_PAGE_UP,
+          KeyEvent.KEYCODE_CHANNEL_UP:
+        if (custom != null || expanded) return super.dispatchKeyEvent(e);
+        if (first) {
+          stopMoving();
+          if (toolbar) page();
+          boolean forward = k == KeyEvent.KEYCODE_PAGE_DOWN || k == KeyEvent.KEYCODE_CHANNEL_DOWN;
+          web.scrollBy(0, Math.round(web.getHeight() * (forward ? .8f : -.8f)));
+          point();
+        }
         return true;
       case KeyEvent.KEYCODE_MENU:
         if (first) {
@@ -545,9 +639,11 @@ public final class ShuttleActivity extends Activity {
           }
           return super.dispatchKeyEvent(e);
         }
-        if (down) move(k, e.getRepeatCount());
+        if (first) beginMove(k);
+        else if (!down && direction == k) stopMoving();
         return true;
       case KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_NUMPAD_ENTER:
+        if (first) stopMoving();
         if (!down && held) {
           held = false;
           return true;
@@ -600,6 +696,8 @@ public final class ShuttleActivity extends Activity {
 
   @Override
   protected void onPause() {
+    stopMoving();
+    searchGeneration++;
     root.removeCallbacks(longOk);
     held = false;
     if (web != null) {

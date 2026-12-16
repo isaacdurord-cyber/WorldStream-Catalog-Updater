@@ -44,8 +44,32 @@ public class ShuttlePolicyTest {
   }
 
   @Test
-  public void remoteAcceleratesAndCaps() {
-    assertTrue(ShuttlePolicy.stride(0) < ShuttlePolicy.stride(4));
-    assertEquals(ShuttlePolicy.stride(10), ShuttlePolicy.stride(120));
+  public void heldMotionIsBounded() {
+    assertEquals(0f, ShuttlePolicy.distance(100, 16), 0f);
+    assertTrue(ShuttlePolicy.distance(200, 16) < ShuttlePolicy.distance(700, 16));
+    assertEquals(ShuttlePolicy.distance(800, 40), ShuttlePolicy.distance(800, 700), .001f);
+    assertEquals(0f, ShuttlePolicy.distance(800, 0), 0f);
+  }
+
+  @Test
+  public void fastRemoteWorksWithoutKeyRepeats() {
+    float pos = ShuttlePolicy.TAP;
+    for (int t = 16; t <= 1000; t += 16) pos += ShuttlePolicy.distance(t, 16);
+    assertTrue(pos > 540 && pos < 800);
+  }
+
+  @Test
+  public void skipTrackersOnly() {
+    assertTrue(ShuttlePolicy.unnecessary("ads.doubleclick.net"));
+    assertTrue(ShuttlePolicy.unnecessary("www.google-analytics.com"));
+    for (String h :
+        new String[] {
+          null,
+          "shuttletv.pk",
+          "video.example.com",
+          "media-doubleclick.net",
+          "doubleclick.net.cdn.example",
+          "challenges.cloudflare.com"
+        }) assertFalse(ShuttlePolicy.unnecessary(h));
   }
 }

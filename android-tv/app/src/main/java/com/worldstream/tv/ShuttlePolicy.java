@@ -25,7 +25,24 @@ final class ShuttlePolicy {
     return 0;
   }
 
-  static int stride(int repeat) {
-    return repeat < 3 ? 9 : repeat < 10 ? 17 : 32;
+  static final int TAP = 13;
+
+  static float distance(long heldMs, long deltaMs) {
+    if (heldMs <= 120 || deltaMs <= 0) return 0;
+    long elapsed = Math.min(40, Math.min(heldMs - 120, deltaMs));
+    float dpPerSecond = 260f + Math.min(1f, (heldMs - 120) / 480f) * 630f;
+    return elapsed * dpPerSecond / 1000f;
+  }
+
+  static boolean unnecessary(String host) {
+    if (host == null) return false;
+    return host.equals("doubleclick.net")
+        || host.endsWith(".doubleclick.net")
+        || host.equals("google-analytics.com")
+        || host.endsWith(".google-analytics.com")
+        || host.equals("googlesyndication.com")
+        || host.endsWith(".googlesyndication.com")
+        || host.equals("static.cloudflareinsights.com")
+        || host.equals("www.googletagmanager.com");
   }
 }
