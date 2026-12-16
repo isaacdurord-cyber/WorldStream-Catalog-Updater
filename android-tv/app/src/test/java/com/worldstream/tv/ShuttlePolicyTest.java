@@ -72,4 +72,30 @@ public class ShuttlePolicyTest {
           "challenges.cloudflare.com"
         }) assertFalse(ShuttlePolicy.unnecessary(h));
   }
+
+  @Test
+  public void onlyPublicHttpsVideo() {
+    assertTrue(ShuttlePolicy.directMedia("https://cdn.example.org/movie.MP4"));
+    assertTrue(ShuttlePolicy.directMedia("https://cdn.example.org/movie.m3u8?v=1"));
+    for (String bad :
+        new String[] {
+          null,
+          "",
+          "blob:https://shuttletv.pk/id",
+          "https://127.0.0.1/a.mp4",
+          "https://foo.local/a.mp4",
+          "file:///a.mp4",
+          "http://cdn.example.org/a.mp4",
+          "https://user@host.example.org/a.mp4",
+          "https://host.example.org/a.html"
+        }) assertFalse(bad, ShuttlePolicy.directMedia(bad));
+  }
+
+  @Test
+  public void supportedAudioOnly() {
+    assertArrayEquals(
+        new String[] {"audio/eac3-joc", "audio/eac3", "audio/ac3"}, TvAudio.preferences(7));
+    assertEquals(0, TvAudio.preferences(0).length);
+    assertArrayEquals(new String[] {"audio/ac3"}, TvAudio.preferences(1));
+  }
 }

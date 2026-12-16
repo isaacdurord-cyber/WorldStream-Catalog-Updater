@@ -59,11 +59,23 @@ public final class WatchActivity extends Activity implements Player.Listener {
         new ExoPlayer.Builder(
                 this, new DefaultRenderersFactory(this).setEnableDecoderFallback(true))
             .build();
+    if (getIntent().hasExtra("webPosition")) {
+      String[] preferred = TvAudio.preferences(TvAudio.support(this));
+      if (preferred.length > 0)
+        player.setTrackSelectionParameters(
+            player
+                .getTrackSelectionParameters()
+                .buildUpon()
+                .setPreferredAudioMimeTypes(preferred)
+                .build());
+    }
     view.setPlayer(player);
     if (strict) player.setVolume(0f);
     player.addListener(this);
     player.setMediaItem(MediaItem.fromUri(getIntent().getStringExtra("url")));
-    if (!strict) player.seekTo(prefs().getLong("seek:" + key, 0L));
+    if (getIntent().hasExtra("webPosition"))
+      player.seekTo(getIntent().getLongExtra("webPosition", 0L));
+    else if (!strict) player.seekTo(prefs().getLong("seek:" + key, 0L));
     player.prepare();
     if (!strict) player.play();
     clock.postDelayed(timeout, 30000);

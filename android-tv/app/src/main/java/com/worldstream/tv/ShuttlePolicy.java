@@ -45,4 +45,23 @@ final class ShuttlePolicy {
         || host.equals("static.cloudflareinsights.com")
         || host.equals("www.googletagmanager.com");
   }
+
+  static boolean directMedia(String url) {
+    if (url == null || url.length() > 4096) return false;
+    try {
+      URI u = URI.create(url);
+      String host = u.getHost();
+      if (!"https".equalsIgnoreCase(u.getScheme())
+          || host == null
+          || u.getUserInfo() != null
+          || (u.getPort() != -1 && u.getPort() != 443)
+          || u.getFragment() != null) return false;
+      if (!host.matches("(?i)([a-z0-9-]+\\.)+[a-z]{2,63}")
+          || host.matches("(?i).*\\.(local|internal|lan|localhost|home|test|invalid)"))
+        return false;
+      return u.getPath().matches("(?i).+\\.(mp4|webm|m3u8|mpd|m4v)");
+    } catch (IllegalArgumentException bad) {
+      return false;
+    }
+  }
 }

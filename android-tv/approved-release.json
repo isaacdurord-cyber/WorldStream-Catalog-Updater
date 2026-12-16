@@ -1,7 +1,7 @@
 {
-  "code": 20203,
-  "version": "2.2.3",
-  "blob": "f95c06572c0f5b7fd5b511fe31436036ae8a583f",
-  "sha256": "691534759d8ddf683698f6453985315f4fe18309d9f8e7c2824ca39dfd34e2b9",
-  "notes": "WorldStream TV 2.2.3 improves ShuttleTV navigation. Tap to move precisely or hold the D-pad to accelerate. Channel and Page buttons scroll by most of a screen. Search now uses visible fields immediately. The browser reduces visual effects and skips selected analytics and ad requests. Tested on an Android TV emulator with a sample player. Streaming performance depends on the connection and provider."
+  "code": 20204,
+  "version": "2.2.4",
+  "blob": "670904c1760b9f46fdb1b12c2788c02b08a5d779",
+  "sha256": "7bc38b538e3e82a2fb6bd1c0960b5026bcde5a012e6761c97369e68846ef9c44",
+  "notes": "WorldStream TV 2.2.4 targets scrolling inside movie panels and reduces browsing effects. Hold Down at the edge or use Channel Down. Hold OK and choose Audio to check Android audio capabilities. TV player is available for compatible direct videos. Surround and Dolby Atmos depend on the source, web player, TV and sound system. Test audio on your receiver."
 }

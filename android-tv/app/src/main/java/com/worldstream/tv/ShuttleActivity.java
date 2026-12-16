@@ -60,6 +60,7 @@ public final class ShuttleActivity extends Activity {
     button("Search", this::search);
     button("Play / Pause", () -> media(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
     button("Fullscreen", this::fullscreen);
+    button("Audio", this::audio);
     button(
         "Reload",
         () -> {
@@ -174,12 +175,13 @@ public final class ShuttleActivity extends Activity {
 
   private void tools() {
     stopMoving();
+    cancelScroll();
     hideKeyboard();
     toolbar = true;
     bar.setVisibility(View.VISIBLE);
     cursor.setVisibility(View.INVISIBLE);
     browse.requestFocus();
-    hint("Down to browse   •   D-pad moves   •   OK selects   •   Hold OK for controls");
+    hint("Hold Down to scroll   •   OK selects   •   Hold OK for controls");
   }
 
   private void page() {
@@ -244,16 +246,7 @@ public final class ShuttleActivity extends Activity {
 
     @Override
     public void onPageCommitVisible(WebView v, String url) {
-      if (!failed && ShuttlePolicy.allowed(url)) {
-        // Leave video controls, loading spinners, and player iframes alone.
-        v.evaluateJavascript(
-            "(()=>{if(!document.head||document.getElementById('ws-light'))return;const"
-                + " style=document.createElement('style');style.id='ws-light';style.textContent='html{scroll-behavior:auto!important}"
-                + " [class*=backdrop-blur],header,nav{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}"
-                + " a,img,button,[class*=transition]{transition-duration:0s!important}"
-                + " [class*=animate-pulse],[class*=animate-ping]{animation:none!important}';document.head.appendChild(style)})()",
-            null);
-      }
+      installPage();
     }
 
     @Override
@@ -263,6 +256,7 @@ public final class ShuttleActivity extends Activity {
         error("External page blocked. Press Back to return.");
         return;
       }
+      cancelScroll();
       searchGeneration++;
       expanded = false;
       failed = false;
@@ -272,9 +266,10 @@ public final class ShuttleActivity extends Activity {
 
     @Override
     public void onPageFinished(WebView v, String url) {
+      installPage();
       progress.setVisibility(View.GONE);
       if (!failed && toolbar)
-        hint("Down to browse   •   D-pad moves   •   OK selects   •   Hold OK for controls");
+        hint("Hold Down to scroll   •   OK selects   •   Hold OK for controls");
     }
 
     @Override
@@ -516,7 +511,135 @@ public final class ShuttleActivity extends Activity {
         null);
   }
 
+  private int audioFlags, scrollEpoch;
+  private boolean scrolling, pendingPage;
+  private float pendingX, pendingY;
+
+  private void installPage() {
+    if (web == null || failed || !ShuttlePolicy.allowed(web.getUrl())) return;
+    web.evaluateJavascript(
+        ShuttlePage.SCRIPT + ";if(window.__worldTV)window.__worldTV.setAudio(" + audioFlags + ");",
+        null);
+  }
+
+  private void audio() {
+    if (web == null) return;
+    audioFlags = TvAudio.support(this);
+    installPage();
+    web.evaluateJavascript(
+        "(()=>{"
+            + PLAYER
+            + "if(!v)return null;let a=Array.from(v.audioTracks||[]).find(t=>t.enabled);return"
+            + " {track:a?String(a.label||a.language||'').slice(0,65):'',url:v.mediaKeys||v.srcObject?'':v.currentSrc,time:Math.floor(v.currentTime*1000)}})()",
+        json -> {
+          if (web == null || isFinishing() || !hasWindowFocus()) return;
+          JSONObject info;
+          try {
+            info = new JSONObject(json);
+          } catch (Exception bad) {
+            info = new JSONObject();
+          }
+          String label = info.optString("track", "").replaceAll("\\p{Cntrl}", " ");
+          String url = info.optString("url", "");
+          long start = Math.max(0L, info.optLong("time", 0L));
+          boolean direct = ShuttlePolicy.directMedia(url);
+          String msg =
+              "Android reports  •  "
+                  + TvAudio.label(audioFlags)
+                  + "\n\n"
+                  + (label.isEmpty()
+                      ? "The web player does not report its audio track."
+                      : ("Web track  •  " + label))
+                  + "\n\n"
+                  + (direct
+                      ? "Try TV player for device-supported surround sound. Web subtitles may not"
+                          + " transfer."
+                      : "Use the player’s audio menu if available. Embedded players control their"
+                          + " own output.")
+                  + "\n\nCheck the receiver for the actual signal.";
+          AlertDialog.Builder b =
+              new AlertDialog.Builder(this)
+                  .setTitle("TV audio")
+                  .setMessage(msg)
+                  .setNegativeButton("Back", null);
+          if (direct)
+            b.setPositiveButton(
+                "TV player",
+                (dialog, which) -> {
+                  if (web == null) return;
+                  web.evaluateJavascript(
+                      "document.querySelectorAll('video').forEach(v=>v.pause())", null);
+                  startActivity(
+                      new android.content.Intent(this, WatchActivity.class)
+                          .putExtra("url", url)
+                          .putExtra("live", false)
+                          .putExtra("webPosition", start));
+                });
+          b.show();
+        });
+  }
+
+  // Only one request at a time. Merge direction repeats if the renderer is busy.
+  private void scroll(float dx, float dy, boolean byPage) {
+    if (web == null || custom != null || expanded) return;
+    pendingX += dx;
+    pendingY += dy;
+    pendingPage |= byPage;
+    if (scrolling) return;
+    drainScroll();
+  }
+
+  private void cancelScroll() {
+    scrollEpoch++;
+    scrolling = false;
+    pendingPage = false;
+    pendingX = pendingY = 0;
+  }
+
+  private void drainScroll() {
+    int w = web.getWidth(), h = web.getHeight();
+    if (w <= 0 || h <= 0) {
+      cancelScroll();
+      return;
+    }
+    float dx = Math.max(-w, Math.min(w, pendingX)), dy = Math.max(-h, Math.min(h, pendingY));
+    boolean byPage = pendingPage;
+    int generation = scrollEpoch;
+    pendingX = pendingY = 0;
+    pendingPage = false;
+    scrolling = true;
+    web.evaluateJavascript(
+        "window.__worldTV?window.__worldTV.scroll("
+            + (x / w)
+            + ","
+            + (y / h)
+            + ","
+            + (dx / w)
+            + ","
+            + (dy / h)
+            + ","
+            + byPage
+            + "):null",
+        r -> {
+          if (web == null || generation != scrollEpoch) return;
+          scrolling = false;
+          if (!"true".equals(r)) {
+            if ("null".equals(r)) web.scrollBy(Math.round(dx), Math.round(dy));
+            if (dy < 0
+                && !byPage
+                && y <= 2
+                && !web.canScrollVertically(-1)
+                && direction == KeyEvent.KEYCODE_DPAD_UP) {
+              tools();
+              return;
+            }
+          }
+          if (pendingX != 0 || pendingY != 0) drainScroll();
+        });
+  }
+
   private void tap() {
+    cancelScroll();
     View target = custom == null ? web : custom;
     long now = SystemClock.uptimeMillis();
     for (int action : new int[] {MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
@@ -582,11 +705,7 @@ public final class ShuttleActivity extends Activity {
     x = Math.max(2, Math.min(stage.getWidth() - 2, nx));
     y = Math.max(2, Math.min(stage.getHeight() - 2, ny));
     if (custom == null && !expanded && (y != ny || x != nx)) {
-      if (ny < 0 && !web.canScrollVertically(-1)) {
-        tools();
-        return;
-      }
-      web.scrollBy(Math.round(dx * 1.25f), Math.round(dy * 1.25f));
+      scroll(dx * 1.25f, dy * 1.25f, false);
     }
     point();
   }
@@ -615,7 +734,7 @@ public final class ShuttleActivity extends Activity {
           stopMoving();
           if (toolbar) page();
           boolean forward = k == KeyEvent.KEYCODE_PAGE_DOWN || k == KeyEvent.KEYCODE_CHANNEL_DOWN;
-          web.scrollBy(0, Math.round(web.getHeight() * (forward ? .8f : -.8f)));
+          scroll(0, web.getHeight() * (forward ? .8f : -.8f), true);
           point();
         }
         return true;
@@ -705,13 +824,18 @@ public final class ShuttleActivity extends Activity {
           "document.querySelectorAll('video,audio').forEach(v=>v.pause())", null);
       web.onPause();
     }
+    cancelScroll();
     super.onPause();
   }
 
   @Override
   protected void onResume() {
     super.onResume();
-    if (web != null) web.onResume();
+    if (web != null) {
+      web.onResume();
+      audioFlags = TvAudio.support(this);
+      installPage();
+    }
   }
 
   @Override
