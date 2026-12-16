@@ -1,0 +1,631 @@
+package com.worldstream.tv;
+
+import android.app.*;
+import android.content.DialogInterface;
+import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
+import android.os.*;
+import android.view.*;
+import android.view.inputmethod.*;
+import android.webkit.*;
+import android.widget.*;
+import org.json.JSONObject;
+
+public final class ShuttleActivity extends Activity {
+  private WebView web;
+  private FrameLayout root, stage;
+  private LinearLayout bar;
+  private View cursor, browse, custom;
+  private WebChromeClient.CustomViewCallback callback;
+  private TextView notice;
+  private ProgressBar progress;
+  private boolean toolbar, expanded, held, failed;
+  private float x, y;
+  private final Runnable hide = () -> cursor.setVisibility(View.INVISIBLE);
+  private final Runnable longOk =
+      () -> {
+        held = true;
+        tools();
+      };
+
+  private int dp(int n) {
+    return Math.round(getResources().getDisplayMetrics().density * n);
+  }
+
+  @Override
+  protected void onCreate(Bundle state) {
+    super.onCreate(state);
+    root = new FrameLayout(this);
+    root.setBackgroundColor(0xff070c18);
+    setContentView(root);
+    try {
+      web = new WebView(this);
+    } catch (RuntimeException missing) {
+      new AlertDialog.Builder(this)
+          .setTitle("Web browser unavailable")
+          .setMessage("Update the system WebView on this TV to use ShuttleTV.")
+          .setPositiveButton("Movies", (d, w) -> finish())
+          .setOnCancelListener(d -> finish())
+          .show();
+      return;
+    }
+    LinearLayout column = new LinearLayout(this);
+    column.setOrientation(LinearLayout.VERTICAL);
+    root.addView(column, -1, -1);
+    bar = new LinearLayout(this);
+    bar.setGravity(Gravity.CENTER);
+    bar.setPadding(dp(8), dp(5), dp(8), dp(5));
+    column.addView(bar, -1, dp(46));
+    browse = button("Browse", this::page);
+    button("Search", this::search);
+    button("Play / Pause", () -> media(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
+    button("Fullscreen", this::fullscreen);
+    button(
+        "Reload",
+        () -> {
+          page();
+          web.loadUrl(ShuttlePolicy.allowed(web.getUrl()) ? web.getUrl() : ShuttlePolicy.HOME);
+        });
+    button("Movies", this::finish);
+    stage = new FrameLayout(this);
+    column.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
+    stage.addView(web, -1, -1);
+    progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+    stage.addView(progress, -1, dp(4));
+    notice = new TextView(this);
+    notice.setBackgroundColor(0xec101d30);
+    notice.setTextColor(Color.WHITE);
+    notice.setTextSize(14);
+    notice.setGravity(Gravity.CENTER);
+    notice.setPadding(dp(12), dp(8), dp(12), dp(8));
+    stage.addView(
+        notice, new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+    cursor = new View(this);
+    GradientDrawable ring = new GradientDrawable();
+    ring.setShape(GradientDrawable.OVAL);
+    ring.setColor(0x994ffcd7);
+    ring.setStroke(dp(2), Color.WHITE);
+    cursor.setElevation(dp(5));
+    cursor.setBackground(ring);
+    stage.addView(cursor, dp(19), dp(19));
+    web.setBackgroundColor(0xff070c18);
+    WebSettings s = web.getSettings();
+    s.setJavaScriptEnabled(true);
+    s.setDomStorageEnabled(true);
+    s.setAllowFileAccess(false);
+    s.setAllowContentAccess(false);
+    s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+    s.setSupportMultipleWindows(true);
+    s.setJavaScriptCanOpenWindowsAutomatically(false);
+    s.setMediaPlaybackRequiresUserGesture(true);
+    s.setUseWideViewPort(true);
+    s.setLoadWithOverviewMode(true);
+    web.setWebViewClient(new Client());
+    web.setWebChromeClient(new Chrome());
+    web.setDownloadListener((url, ua, cd, mime, len) -> hint("Downloads are blocked"));
+
+    stage.addOnLayoutChangeListener(
+        (v, l, t, r, b, ol, ot, or, ob) -> {
+          if (r - l != or - ol || b - t != ob - ot) {
+            x = (r - l) / 2f;
+            y = (b - t) / 2f;
+            if (!toolbar) point();
+          }
+        });
+    tools();
+    web.loadUrl(ShuttlePolicy.HOME);
+    root.postDelayed(
+        () -> {
+          if (web != null && !failed && progress.getVisibility() == View.VISIBLE)
+            hint("Still connecting to ShuttleTV…   •   Back returns to Movies");
+        },
+        7000);
+  }
+
+  private View button(String label, Runnable op) {
+    TextView v = new TextView(this);
+    v.setText(label);
+    v.setTextSize(14);
+    v.setGravity(Gravity.CENTER);
+    v.setTextColor(Color.WHITE);
+    v.setFocusable(true);
+    v.setClickable(true);
+    v.setOnFocusChangeListener(
+        (view, on) -> {
+          GradientDrawable bg = new GradientDrawable();
+          bg.setCornerRadius(dp(8));
+          bg.setColor(on ? 0xff51e9c8 : 0xff16243a);
+          v.setBackground(bg);
+          v.setTextColor(on ? 0xff070c18 : Color.WHITE);
+        });
+    v.setOnClickListener(view -> op.run());
+    LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -1, 1);
+    p.setMargins(dp(3), 0, dp(3), 0);
+    bar.addView(v, p);
+    return v;
+  }
+
+  private void hint(String message) {
+    if (failed) return;
+    notice.setText(message);
+    notice.setVisibility(View.VISIBLE);
+    notice.removeCallbacks(dismiss);
+    notice.postDelayed(dismiss, 4200);
+  }
+
+  private final Runnable dismiss =
+      () -> {
+        if (!failed) notice.setVisibility(View.GONE);
+      };
+
+  private void error(String message) {
+    failed = true;
+    progress.setVisibility(View.GONE);
+    notice.setText(message);
+    notice.setVisibility(View.VISIBLE);
+    tools();
+  }
+
+  private void hideKeyboard() {
+    if (web != null)
+      ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
+          .hideSoftInputFromWindow(web.getWindowToken(), 0);
+  }
+
+  private void tools() {
+    hideKeyboard();
+    toolbar = true;
+    bar.setVisibility(View.VISIBLE);
+    cursor.setVisibility(View.INVISIBLE);
+    browse.requestFocus();
+    hint("Down to browse   •   D-pad moves   •   OK selects   •   Hold OK for controls");
+  }
+
+  private void page() {
+    toolbar = false;
+    bar.setVisibility(View.GONE);
+    (custom == null ? web : custom).requestFocus();
+    point();
+  }
+
+  private void point() {
+    cursor.setX(x - dp(9));
+    cursor.setY(y - dp(9));
+    cursor.setVisibility(View.VISIBLE);
+    cursor.removeCallbacks(hide);
+    cursor.postDelayed(hide, 3000);
+  }
+
+  private final class Client extends WebViewClient {
+    @Override
+    public boolean shouldOverrideUrlLoading(WebView v, String url) {
+      return block(url);
+    }
+
+    @Override
+    public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+      if (!r.isForMainFrame())
+        return !"https".equalsIgnoreCase(r.getUrl().getScheme())
+            && !"about".equals(r.getUrl().getScheme())
+            && !"blob".equals(r.getUrl().getScheme());
+      return block(r.getUrl().toString());
+    }
+
+    private boolean block(String url) {
+      if (ShuttlePolicy.allowed(url)) return false;
+      hint("External link blocked");
+      return true;
+    }
+
+    @Override
+    public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+      if (r.isForMainFrame() && !ShuttlePolicy.allowed(r.getUrl().toString()))
+        return new WebResourceResponse(
+            "text/plain",
+            "UTF-8",
+            403,
+            "Blocked",
+            null,
+            new java.io.ByteArrayInputStream(new byte[0]));
+      return null;
+    }
+
+    @Override
+    public void onPageStarted(WebView v, String url, Bitmap icon) {
+      if (!ShuttlePolicy.allowed(url)) {
+        v.stopLoading();
+        error("External page blocked. Press Back to return.");
+        return;
+      }
+      expanded = false;
+      failed = false;
+      notice.setVisibility(View.GONE);
+      progress.setVisibility(View.VISIBLE);
+    }
+
+    @Override
+    public void onPageFinished(WebView v, String url) {
+      progress.setVisibility(View.GONE);
+      if (!failed && toolbar)
+        hint("Down to browse   •   D-pad moves   •   OK selects   •   Hold OK for controls");
+    }
+
+    @Override
+    public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
+      if (r.isForMainFrame())
+        error("ShuttleTV is unavailable. Check your connection and choose Reload.");
+    }
+
+    @Override
+    public void onReceivedHttpError(WebView v, WebResourceRequest r, WebResourceResponse e) {
+      if (r.isForMainFrame())
+        error("ShuttleTV returned " + e.getStatusCode() + ". Choose Reload or return to Movies.");
+    }
+
+    @Override
+    public void onReceivedSslError(WebView v, SslErrorHandler h, android.net.http.SslError e) {
+      h.cancel();
+      if (e.getUrl() != null && e.getUrl().equals(v.getUrl()))
+        error("Cannot verify the ShuttleTV connection.");
+    }
+
+    @Override
+    public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail detail) {
+      stage.removeView(v);
+      web = null;
+      v.destroy();
+      finish();
+      return true;
+    }
+  }
+
+  private final class Chrome extends WebChromeClient {
+    @Override
+    public boolean onCreateWindow(WebView v, boolean dialog, boolean gesture, Message result) {
+      return false;
+    }
+
+    @Override
+    public boolean onJsAlert(WebView v, String u, String m, JsResult r) {
+      r.cancel();
+      return true;
+    }
+
+    @Override
+    public boolean onJsConfirm(WebView v, String u, String m, JsResult r) {
+      r.cancel();
+      return true;
+    }
+
+    @Override
+    public boolean onJsPrompt(WebView v, String u, String m, String d, JsPromptResult r) {
+      r.cancel();
+      return true;
+    }
+
+    @Override
+    public boolean onJsBeforeUnload(WebView v, String u, String m, JsResult r) {
+      r.confirm();
+      return true;
+    }
+
+    @Override
+    public void onProgressChanged(WebView v, int n) {
+      progress.setProgress(n);
+      if (n == 100) progress.setVisibility(View.GONE);
+    }
+
+    @Override
+    public void onShowCustomView(View v, CustomViewCallback cb) {
+      if (custom != null) {
+        cb.onCustomViewHidden();
+        return;
+      }
+      custom = v;
+      callback = cb;
+      stage.addView(v, 1, new FrameLayout.LayoutParams(-1, -1));
+      web.setVisibility(View.INVISIBLE);
+      expanded = false;
+      notice.setVisibility(View.GONE);
+      page();
+      cursor.setVisibility(View.INVISIBLE);
+    }
+
+    @Override
+    public void onHideCustomView() {
+      exitVideo();
+    }
+  }
+
+  private void exitVideo() {
+    if (custom == null) return;
+    stage.removeView(custom);
+    custom = null;
+    WebChromeClient.CustomViewCallback cb = callback;
+    callback = null;
+    if (web != null) web.setVisibility(View.VISIBLE);
+    cb.onCustomViewHidden();
+    if (web != null && !isFinishing()) page();
+  }
+
+  private void search() {
+    if (custom != null) exitVideo();
+    EditText query = new EditText(this);
+    query.setSingleLine(true);
+    query.setHint("Movie title");
+    query.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+    AlertDialog dialog =
+        new AlertDialog.Builder(this)
+            .setTitle("Search ShuttleTV")
+            .setView(query)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Search", (d, w) -> submit(query.getText().toString().trim()))
+            .create();
+    query.setOnEditorActionListener(
+        (v, k, e) -> {
+          if (k == EditorInfo.IME_ACTION_SEARCH || k == EditorInfo.IME_ACTION_DONE) {
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+            return true;
+          }
+          return false;
+        });
+    dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+    dialog.show();
+    query.requestFocus();
+  }
+
+  private void submit(String q) {
+    page();
+    if (q.isEmpty() || failed || !ShuttlePolicy.allowed(web.getUrl())) return;
+    String text = JSONObject.quote(q);
+    String find =
+        "Array.from(document.querySelectorAll('input')).find(i=>i.offsetWidth&&/search|find|movie|title/i.test([i.type,i.placeholder,i.name,i.getAttribute('aria-label')].join('"
+            + " ')))";
+    web.evaluateJavascript(
+        "(()=>{if("
+            + find
+            + ")return;let"
+            + " b=Array.from(document.querySelectorAll('button,[role=button],a')).find(b=>b.offsetWidth&&/search/i.test([b.title,b.getAttribute('aria-label'),b.innerText,b.className].join('"
+            + " ')));if(b)b.click()})()",
+        null);
+    web.postDelayed(
+        () -> {
+          if (web == null || failed || !ShuttlePolicy.allowed(web.getUrl())) return;
+          web.evaluateJavascript(
+              "(()=>{let i="
+                  + find
+                  + ";if(!i)return"
+                  + " false;if(!i.form||!i.form.requestSubmit)i.focus();Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(i,"
+                  + text
+                  + ");i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new"
+                  + " Event('change',{bubbles:true}));if(i.form&&i.form.requestSubmit)i.form.requestSubmit();else"
+                  + " return 'enter';return true})()",
+              result -> {
+                if (web == null) return;
+                web.postDelayed(this::hideKeyboard, 250);
+                if ("\"enter\"".equals(result)) sendKey(KeyEvent.KEYCODE_ENTER);
+                else if (!"true".equals(result))
+                  hint("Select the site's search field with OK to type.");
+              });
+        },
+        450);
+  }
+
+  private void sendKey(int code) {
+    View v = custom == null ? web : custom;
+    v.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
+    v.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
+  }
+
+  private static final String PLAYER =
+      "let v=Array.from(document.querySelectorAll('video')).filter(v=>v.offsetWidth||v===document.fullscreenElement).sort((a,b)=>b.offsetWidth*b.offsetHeight-a.offsetWidth*a.offsetHeight)[0];";
+
+  private void media(int key) {
+    page();
+    String command =
+        switch (key) {
+          case KeyEvent.KEYCODE_MEDIA_PLAY -> "v.play()";
+          case KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_STOP -> "v.pause()";
+          case KeyEvent.KEYCODE_MEDIA_REWIND -> "v.currentTime=Math.max(0,v.currentTime-10)";
+          case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> "v.currentTime+=10";
+          default -> "v.paused?v.play():v.pause()";
+        };
+    web.evaluateJavascript(
+        "(()=>{" + PLAYER + "if(!v)return false;" + command + ";return true})()",
+        result -> {
+          if (web == null || "true".equals(result)) return;
+          sendKey(
+              switch (key) {
+                case KeyEvent.KEYCODE_MEDIA_REWIND -> KeyEvent.KEYCODE_DPAD_LEFT;
+                case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> KeyEvent.KEYCODE_DPAD_RIGHT;
+                case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> KeyEvent.KEYCODE_SPACE;
+                default -> key;
+              });
+        });
+  }
+
+  private void fullscreen() {
+    if (custom != null) {
+      exitVideo();
+      return;
+    }
+    page();
+    if (expanded) {
+      restore();
+      return;
+    }
+    web.evaluateJavascript(
+        "(()=>{"
+            + PLAYER
+            + "let p=v||Array.from(document.querySelectorAll('iframe')).filter(f=>f.offsetWidth>=250).sort((a,b)=>b.offsetHeight*b.offsetWidth-a.offsetHeight*a.offsetWidth)[0];if(!p)return"
+            + " false;let"
+            + " s=document.createElement('style');s.id='ws-tv-style';s.textContent='html,body{overflow:hidden!important}"
+            + " .ws-tv-parent{transform:none!important;filter:none!important;overflow:visible!important;contain:none!important;position:static!important;z-index:auto!important}"
+            + " .ws-tv-player{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;z-index:2147483647!important;background:black!important;object-fit:contain!important}';document.head.appendChild(s);for(let"
+            + " a=p.parentElement;a;a=a.parentElement)a.classList.add('ws-tv-parent');p.classList.add('ws-tv-player');return"
+            + " true})()",
+        r -> {
+          if (web == null) return;
+          expanded = "true".equals(r);
+          if (!expanded) hint("Start a movie, then choose Fullscreen.");
+        });
+  }
+
+  private void restore() {
+    expanded = false;
+    web.evaluateJavascript(
+        "(()=>{let"
+            + " s=document.getElementById('ws-tv-style');if(s)s.remove();document.querySelectorAll('.ws-tv-parent,.ws-tv-player').forEach(a=>a.classList.remove('ws-tv-parent','ws-tv-player'))})()",
+        null);
+  }
+
+  private void tap() {
+    View target = custom == null ? web : custom;
+    long now = SystemClock.uptimeMillis();
+    for (int action : new int[] {MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
+      MotionEvent e = MotionEvent.obtain(now, SystemClock.uptimeMillis(), action, x, y, 0);
+      e.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+      target.dispatchTouchEvent(e);
+      e.recycle();
+    }
+    point();
+  }
+
+  private void move(int code, int count) {
+    int step = dp(ShuttlePolicy.stride(count));
+    int dx =
+        code == KeyEvent.KEYCODE_DPAD_LEFT ? -step : code == KeyEvent.KEYCODE_DPAD_RIGHT ? step : 0;
+    int dy =
+        code == KeyEvent.KEYCODE_DPAD_UP ? -step : code == KeyEvent.KEYCODE_DPAD_DOWN ? step : 0;
+    float nx = x + dx, ny = y + dy;
+    x = Math.max(2, Math.min(stage.getWidth() - 2, nx));
+    y = Math.max(2, Math.min(stage.getHeight() - 2, ny));
+    if (custom == null && (y != ny || x != nx)) {
+      if (ny < 0 && !web.canScrollVertically(-1) && !expanded) {
+        tools();
+        return;
+      }
+      web.scrollBy(dx * 3, dy * 3);
+    }
+    point();
+  }
+
+  @Override
+  public boolean dispatchKeyEvent(KeyEvent e) {
+    if (web == null) return super.dispatchKeyEvent(e);
+    int k = e.getKeyCode();
+    boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
+    boolean first = down && e.getRepeatCount() == 0;
+    switch (k) {
+      case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+          KeyEvent.KEYCODE_MEDIA_PLAY,
+          KeyEvent.KEYCODE_MEDIA_PAUSE,
+          KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
+          KeyEvent.KEYCODE_MEDIA_REWIND,
+          KeyEvent.KEYCODE_MEDIA_STOP:
+        if (first) media(k);
+        return true;
+      case KeyEvent.KEYCODE_MENU:
+        if (first) {
+          if (toolbar) page();
+          else tools();
+        }
+        return true;
+      case KeyEvent.KEYCODE_SEARCH:
+        if (first) search();
+        return true;
+      case KeyEvent.KEYCODE_DPAD_LEFT,
+          KeyEvent.KEYCODE_DPAD_RIGHT,
+          KeyEvent.KEYCODE_DPAD_UP,
+          KeyEvent.KEYCODE_DPAD_DOWN:
+        if (toolbar) {
+          if (k == KeyEvent.KEYCODE_DPAD_DOWN) {
+            if (first) page();
+            return true;
+          }
+          return super.dispatchKeyEvent(e);
+        }
+        if (down) move(k, e.getRepeatCount());
+        return true;
+      case KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_NUMPAD_ENTER:
+        if (!down && held) {
+          held = false;
+          return true;
+        }
+        if (held && down) return true;
+        if (toolbar) return super.dispatchKeyEvent(e);
+        if (down && e.isLongPress()) {
+          root.removeCallbacks(longOk);
+          longOk.run();
+          return true;
+        }
+        if (first) {
+          held = false;
+          root.postDelayed(longOk, ViewConfiguration.getLongPressTimeout());
+        }
+        if (!down) {
+          root.removeCallbacks(longOk);
+          if (!e.isCanceled()) tap();
+        }
+        return true;
+      default:
+        return super.dispatchKeyEvent(e);
+    }
+  }
+
+  @Override
+  public void onBackPressed() {
+    if (web != null) {
+      if (custom != null) {
+        exitVideo();
+        return;
+      }
+      if (expanded) {
+        restore();
+        page();
+        return;
+      }
+      WebBackForwardList h = web.copyBackForwardList();
+      String[] urls = new String[h.getSize()];
+      for (int i = 0; i < urls.length; i++) urls[i] = h.getItemAtIndex(i).getUrl();
+      int steps = ShuttlePolicy.backSteps(urls, h.getCurrentIndex());
+      if (steps > 0) {
+        web.goBackOrForward(-steps);
+        page();
+        return;
+      }
+    }
+    finish();
+  }
+
+  @Override
+  protected void onPause() {
+    root.removeCallbacks(longOk);
+    held = false;
+    if (web != null) {
+      web.evaluateJavascript(
+          "document.querySelectorAll('video,audio').forEach(v=>v.pause())", null);
+      web.onPause();
+    }
+    super.onPause();
+  }
+
+  @Override
+  protected void onResume() {
+    super.onResume();
+    if (web != null) web.onResume();
+  }
+
+  @Override
+  protected void onDestroy() {
+    exitVideo();
+    if (web != null) {
+      stage.removeView(web);
+      web.stopLoading();
+      web.setWebChromeClient(null);
+      web.destroy();
+      web = null;
+    }
+    super.onDestroy();
+  }
+}

@@ -15,6 +15,7 @@
             </intent-filter>
         </activity>
         <activity android:name=".WatchActivity" android:screenOrientation="landscape" android:exported="false" />
+        <activity android:name=".ShuttleActivity" android:screenOrientation="landscape" android:windowSoftInputMode="adjustResize" android:exported="false" />
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.updates" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths"/>
         </provider>

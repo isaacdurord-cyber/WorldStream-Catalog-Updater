@@ -1,7 +1,7 @@
 {
-  "code": 20201,
-  "version": "2.2.1",
-  "blob": "f14edf8a99569081189e2b88677f9d7cf49f93a4",
-  "sha256": "0837e0d7cda774c2b57c0798938469e1e0bc0dc3aff31ea66656548a105661f4",
-  "notes": "WorldStream TV 2.2.1 • Settings now shows the installed version and build number. This update keeps your catalog, favorites and history in place."
+  "code": 20202,
+  "version": "2.2.2",
+  "blob": "2d74deb582cf84c11ee56f2b4814efe4e5f8ce50",
+  "sha256": "e3d5835bfbf4b984d5d8cbd45ec1892b0f71983d698f47a7b669d138f1c32a74",
+  "notes": "WorldStream TV 2.2.2 adds Movies → Watch on ShuttleTV with D-pad browsing, search and playback controls. Hold OK to open the toolbar. New windows and external page redirects are blocked. Tested on an Android TV emulator with a sample player. Live ShuttleTV access and playback depend on the network, WebView and provider and were not verified. Install over 2.2.1 to keep your data."
 }

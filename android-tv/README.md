@@ -1,6 +1,12 @@
-# WorldStream TV 2.2.1
+# WorldStream TV 2.2.2
 
-WorldStream TV is the production package com.worldstream.tv, build 20201. It targets Android-based television devices running API 23 or higher. For a first installation, use WorldStreamTV-20201.apk. On 2.2.0 choose Settings → Check for updates to install this patch in place. Keep WorldStream Preview installed until your catalog works in the new app. The two packages have separate data. If Android refuses to replace a legacy app with a different signature, keep its data and check which package is installed before uninstalling anything.
+WorldStream TV is the production package com.worldstream.tv, build 20202. It targets Android-based television devices running API 23 or higher. For a first installation, use WorldStreamTV-20202.apk. On 2.2.1 choose Settings → Check for updates to install this patch in place. Keep WorldStream Preview installed until your catalog works in the new app. The two packages have separate data. If Android refuses to replace a legacy app with a different signature, keep its data and check which package is installed before uninstalling anything.
+
+## Watching on ShuttleTV
+
+Select Movies → Watch on ShuttleTV. Use the top row to enter the page, search, reload, or access playback. The D-pad moves the pointer. Hold a direction to move faster or scroll at the screen edge. OK taps a link or player control. Menu or a long press on OK opens the toolbar. Back closes fullscreen, then moves through page history and returns to Movies.
+
+Only the HTTPS ShuttleTV site can open in the main window. Third-party players may load inside the page. External destinations and new windows are blocked. Use the site's own controls with the pointer if a player ignores media keys. Web playback depends on the provider, network and installed WebView. Web titles do not enter WorldStream's local watch history.
 
 ## Connect Telegram
 
@@ -57,7 +63,7 @@ Before a release, test the D-pad, search and Back flow, a 720-only rejection, mi
 
 The WorldStream TV workflow runs tests, lint and builds for both variants on relevant pushes to main and pull requests. Only a matching release approval on main can publish an APK. Pull requests cannot publish.
 
-1. Bump versionCode and versionName together in android-tv/app/build.gradle. For example, the next patch after 2.2.1 could be 2.2.2 with code 20202.
+1. Bump versionCode and versionName together in android-tv/app/build.gradle. For example, the next patch after 2.2.2 could be 2.2.3 with code 20203.
 2. Build, test and sign the release locally on the signing PC using the original WorldStream certificate. Keep the private key and password out of this repository.
 3. With approval to release, upload the signed bytes as a Git blob to this repository. Set android-tv/approved-release.json to its blob ID, the file's SHA-256 digest, version, numeric code and notes. Push to main. The temporary blob must be available until publication. If it expires, upload the same signed bytes before rerunning the workflow.
 4. GitHub checks the rebuilt version, file hash, package, certificate and version progression. It then publishes a release tagged tv-<versionCode> with asset WorldStreamTV-<versionCode>.apk and its checksum. Never replace existing release assets. The app reads the latest release. Re-run the workflow from Actions if a transient error prevents publication.

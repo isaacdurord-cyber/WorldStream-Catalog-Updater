@@ -1,0 +1,31 @@
+package com.worldstream.tv;
+
+import java.net.URI;
+
+final class ShuttlePolicy {
+  static final String HOME = "https://shuttletv.pk/";
+
+  static boolean allowed(String url) {
+    if (url == null) return false;
+    try {
+      URI u = URI.create(url);
+      String authority = u.getRawAuthority();
+      if (!"https".equalsIgnoreCase(u.getScheme()) || authority == null) return false;
+      return authority.equalsIgnoreCase("shuttletv.pk")
+          || authority.equalsIgnoreCase("www.shuttletv.pk")
+          || authority.equalsIgnoreCase("shuttletv.pk:443")
+          || authority.equalsIgnoreCase("www.shuttletv.pk:443");
+    } catch (IllegalArgumentException badUrl) {
+      return false;
+    }
+  }
+
+  static int backSteps(String[] history, int current) {
+    for (int i = current - 1; i >= 0; i--) if (allowed(history[i])) return current - i;
+    return 0;
+  }
+
+  static int stride(int repeat) {
+    return repeat < 3 ? 9 : repeat < 10 ? 17 : 32;
+  }
+}

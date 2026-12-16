@@ -363,7 +363,15 @@ public final class MainActivity extends Activity {
   void browse() {
     LinearLayout header = row(false);
     header.addView(text(TITLES[page], 26, TEXT, true), new LinearLayout.LayoutParams(0, -1, 1));
-    if (page == 1 || page == 2 || page == 9) {
+    TextView shuttle = null;
+    if (page == 4) {
+      shuttle =
+          action(
+              "Watch on ShuttleTV",
+              () -> startActivity(new Intent(this, ShuttleActivity.class)),
+              true);
+      header.addView(shuttle, -2, dp(40));
+    } else if (page == 1 || page == 2 || page == 9) {
       header.addView(action("USA", () -> show(1), page == 1), -2, dp(36));
       header.addView(action("Dominican Rep.", () -> show(2), page == 2), -2, dp(36));
       header.addView(action("My channels", () -> show(9), page == 9), -2, dp(36));
@@ -420,7 +428,8 @@ public final class MainActivity extends Activity {
         });
     body.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1));
     update();
-    if (search != null) search.requestFocus();
+    if (shuttle != null) shuttle.requestFocus();
+    else if (search != null) search.requestFocus();
     else if (!visible.isEmpty()) grid.requestFocus();
     else if (!header.requestFocus()) nav.get(0).requestFocus();
   }
@@ -467,6 +476,7 @@ public final class MainActivity extends Activity {
       hint = "1080p+ listings    •    Quality checked on play    •    Hold OK to save";
     if (page >= 3 && page <= 5)
       hint = "Provider links open externally. Access and quality depend on the provider.";
+    if (page == 4) hint = "ShuttleTV opens here    •    Provider cards open externally";
     if (visible.isEmpty()) {
       hint =
           switch (page) {
