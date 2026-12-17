@@ -22,7 +22,7 @@ public final class MainActivity extends Activity {
   static final int INK = 0xff070c18, MINT = 0xff62f1d2, TEXT = 0xfff4f7ff, SUB = 0xffabbcd2;
   static final String[] TITLES = {
     "Home",
-    "United States",
+    "Worldwide channels",
     "Dominican Republic",
     "Sports",
     "Movies",
@@ -50,6 +50,7 @@ public final class MainActivity extends Activity {
   int page, generation;
   File pending;
   String query = "";
+  String countryFilter = "*", categoryFilter = "";
 
   boolean isPreview() {
     return getPackageName().endsWith(".preview");
@@ -62,6 +63,8 @@ public final class MainActivity extends Activity {
     library = new Library(this);
     if (b != null) {
       query = b.getString("query", "");
+      countryFilter = b.getString("countryFilter", "*");
+      categoryFilter = b.getString("categoryFilter", "");
       page = b.getInt("page");
     }
     show(page);
@@ -73,6 +76,8 @@ public final class MainActivity extends Activity {
     super.onSaveInstanceState(b);
     b.putInt("page", page);
     b.putString("query", query);
+    b.putString("countryFilter", countryFilter);
+    b.putString("categoryFilter", categoryFilter);
   }
 
   int dp(int v) {
@@ -196,8 +201,8 @@ public final class MainActivity extends Activity {
     body.addView(text("Quick access", 20, TEXT, true), -1, dp(39));
     LinearLayout rail = row(false);
     int[] targets = {1, 2, 6, 7, 8};
-    String[] small = {"LIVE   /   US", "LIVE   /   DO", "LIBRARY", "HISTORY", "DISCOVER"};
-    String[] big = {"United States", "Dominican Rep.", "My list", "Watch again", "Search"};
+    String[] small = {"LIVE   /   WORLD", "LIVE   /   DO", "LIBRARY", "HISTORY", "DISCOVER"};
+    String[] big = {"Worldwide TV", "Dominican Rep.", "My list", "Watch again", "Search"};
     int[] colors = {0xff254678, 0xff125054, 0xff413264, 0xff583448, 0xff243951};
     for (int i = 0; i < targets.length; i++) {
       int k = i;
@@ -232,7 +237,7 @@ public final class MainActivity extends Activity {
                 + "  •  Build "
                 + installedVersion()
                 + (isPreview() ? "  •  Preview" : "")
-                + "     /     Full HD minimum for live video",
+                + "     /     Adaptive video quality",
             15,
             SUB,
             false),
@@ -293,7 +298,7 @@ public final class MainActivity extends Activity {
     field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
     if (feed) field.setText(prefs.getString("feed", ""));
     new AlertDialog.Builder(this)
-        .setTitle(feed ? "Authorized JSON catalog" : "Authorized Full HD stream")
+        .setTitle(feed ? "Authorized JSON catalog" : "Authorized stream")
         .setMessage(
             feed
                 ? "Use an HTTPS URL without passwords. Leave blank to disconnect."
@@ -331,7 +336,7 @@ public final class MainActivity extends Activity {
                   merge();
                 });
     String feed = prefs.getString("feed", "");
-    for (String id : new String[] {"US", "DO", "feed"}) {
+    for (String id : new String[] {"World", "feed"}) {
       boolean custom = id.equals("feed");
       if (custom && feed.isEmpty()) continue;
       state.put(id, "Loading…");
@@ -340,7 +345,7 @@ public final class MainActivity extends Activity {
           id,
           custom
               ? feed
-              : "https://iptv-org.github.io/iptv/countries/" + id.toLowerCase(Locale.ROOT) + ".m3u",
+              : "https://iptv-org.github.io/iptv/index.m3u",
           force,
           callback);
     }
@@ -372,7 +377,7 @@ public final class MainActivity extends Activity {
               true);
       header.addView(shuttle, -2, dp(40));
     } else if (page == 1 || page == 2 || page == 9) {
-      header.addView(action("USA", () -> show(1), page == 1), -2, dp(36));
+      header.addView(action("Worldwide", () -> show(1), page == 1), -2, dp(36));
       header.addView(action("Dominican Rep.", () -> show(2), page == 2), -2, dp(36));
       header.addView(action("My channels", () -> show(9), page == 9), -2, dp(36));
     } else if (page == 6 || page == 7) {
@@ -380,6 +385,20 @@ public final class MainActivity extends Activity {
       header.addView(action("History", () -> show(7), page == 7), -2, dp(36));
     }
     body.addView(header, -1, dp(60));
+    if (page == 1) {
+      LinearLayout filters = row(false);
+      filters.addView(action(countryFilter.equals("*") ? "All countries" : Catalog.countryName(countryFilter),
+          () -> pickFilter(true), !countryFilter.equals("*")), -2, dp(36));
+      filters.addView(action(categoryFilter.isEmpty() ? "All categories" : categoryFilter,
+          () -> pickFilter(false), !categoryFilter.isEmpty()), -2, dp(36));
+      if (!countryFilter.equals("*") || !categoryFilter.isEmpty())
+        filters.addView(action("Reset filters", () -> {
+          countryFilter = "*";
+          categoryFilter = "";
+          show(1);
+        }, false), -2, dp(36));
+      body.addView(filters, -1, dp(42));
+    }
     if (page == 8) {
       search = new EditText(this);
       search.setSingleLine();
@@ -434,6 +453,41 @@ public final class MainActivity extends Activity {
     else if (!header.requestFocus()) nav.get(0).requestFocus();
   }
 
+  void pickFilter(boolean country) {
+    List<String> values = new ArrayList<>();
+    if (country) {
+      Set<String> codes = new HashSet<>();
+      for (Catalog.Item item : all)
+        if (item.directoryChannel()) codes.add(item.country);
+      values.addAll(codes);
+      Collections.sort(values, (a, b) -> Catalog.countryName(a).compareToIgnoreCase(Catalog.countryName(b)));
+      values.add(0, "*");
+    } else {
+      Set<String> groups = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+      for (Catalog.Item item : all)
+        if (item.directoryChannel())
+          for (String group : item.group.split(";"))
+            if (!group.trim().isEmpty()) groups.add(group.trim());
+      values.addAll(groups);
+      values.add(0, "");
+    }
+    String[] titles = new String[values.size()];
+    for (int i = 0; i < values.size(); i++)
+      titles[i] = i == 0 ? (country ? "All countries" : "All categories")
+          : country ? Catalog.countryName(values.get(i)) : values.get(i);
+    new AlertDialog.Builder(this)
+        .setTitle(country ? "Filter by country" : "Filter by category")
+        .setSingleChoiceItems(titles, values.indexOf(country ? countryFilter : categoryFilter),
+            (dialog, position) -> {
+              if (country) countryFilter = values.get(position);
+              else categoryFilter = values.get(position);
+              dialog.dismiss();
+              show(1);
+            })
+        .setNegativeButton("Cancel", null)
+        .show();
+  }
+
   Set<String> favorites() {
     return new HashSet<>(prefs.getStringSet("saved", Collections.emptySet()));
   }
@@ -446,12 +500,10 @@ public final class MainActivity extends Activity {
     if (status == null) return;
     if (page == 0 || page == 10) {
       status.setText(
-          "1080p+ listings     •     US  "
-              + info("US")
-              + "     /     DO  "
-              + info("DO")
+          "Worldwide channels     •     "
+              + info("World")
               + (state.containsKey("feed") ? "     /     Catalog  " + info("feed") : "")
-              + "     •     Quality checked at playback");
+              + "     •     Adaptive playback");
       return;
     }
     if (cards == null) return;
@@ -462,6 +514,13 @@ public final class MainActivity extends Activity {
     visible.clear();
     visible.addAll(
         Catalog.select(all, page, query, page == 7 ? WatchActivity.history(prefs) : favorites()));
+    if (page == 1) {
+      for (Iterator<Catalog.Item> it = visible.iterator(); it.hasNext();) {
+        Catalog.Item item = it.next();
+        if ((!countryFilter.equals("*") && !item.country.equals(countryFilter))
+            || !Catalog.categoryMatches(item, categoryFilter)) it.remove();
+      }
+    }
     if (page == 3)
       Collections.sort(visible, (a, b) -> sportsOrder(a).compareToIgnoreCase(sportsOrder(b)));
     cards.notifyDataSetChanged();
@@ -473,7 +532,7 @@ public final class MainActivity extends Activity {
         }
     String hint = "Select for details    •    Hold OK to save";
     if (page == 1 || page == 2)
-      hint = "1080p+ listings    •    Quality checked on play    •    Hold OK to save";
+      hint = "All available resolutions    •    Hold OK to save";
     if (page >= 3 && page <= 5)
       hint = "Provider links open externally. Access and quality depend on the provider.";
     if (page == 4) hint = "ShuttleTV opens here    •    Provider cards open externally";
@@ -484,11 +543,11 @@ public final class MainActivity extends Activity {
             case 7 -> "Videos you play in WorldStream will appear here.";
             case 8 -> "No matching titles. Try another search.";
             case 9 -> "Add a channel catalog in Settings.";
-            default -> "No Full HD listings available.";
+            default -> "No matching channels available.";
           };
     }
     if (page == 1 || page == 2) {
-      String s = state.get(page == 1 ? "US" : "DO");
+      String s = state.get("World");
       if (s != null && !s.isEmpty()) hint = s;
     } else if (state.containsValue("Loading…")) hint += "    •    Loading…";
     status.setText(visible.size() + "    /    " + hint);
@@ -556,7 +615,7 @@ public final class MainActivity extends Activity {
             + (item.external()
                 ? "Opens the official provider. An app, browser or subscription may be required."
                 : item.live()
-                    ? "Full HD or higher required. Only watch sources you’re authorized to access."
+                    ? "Plays at an available supported resolution. Only watch sources you’re authorized to access."
                     : "Plays in WorldStream.");
     if (!item.watchPage.isEmpty())
       msg =
