@@ -14,6 +14,9 @@ jobs:
     timeout-minutes: 25
     outputs:
       publish: ${{ steps.approval.outputs.publish }}
+      signing: ${{ steps.approval.outputs.signing }}
+      code: ${{ steps.approval.outputs.code }}
+      version: ${{ steps.approval.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -39,27 +42,138 @@ jobs:
         working-directory: android-tv
         env:
           GH_TOKEN: ${{ github.token }}
+          WS_AUTO_SIGNING_READY: ${{ vars.WS_AUTO_SIGNING_READY }}
         run: |
           set -euo pipefail
           metadata=app/build/outputs/apk/release/output-metadata.json
           code=$(jq -er '.elements[0].versionCode' "$metadata")
           version=$(jq -er '.elements[0].versionName' "$metadata")
           [[ "$code" =~ ^[1-9][0-9]{0,8}$ && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          if ! test -f approved-release.json || ! jq -e --arg version "$version" --argjson code "$code" '.code == $code and .version == $version' approved-release.json; then
-            echo 'Build verified. Awaiting a matching signed APK.'
+          if ! test -f approved-release.json || ! jq -e --arg version "$version" --argjson code "$code" '.code == $code and .version == $version' approved-release.json >/dev/null; then
+            echo 'Build verified. Awaiting matching release approval.'
             exit 0
           fi
+          mode=$(jq -er '.signing // "external"' approved-release.json)
+          [[ "$mode" == github-actions || "$mode" == external ]]
+          jq -er '.notes | strings | select(length>0)' approved-release.json >/dev/null
           gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq '.[].assets[].name' > "$RUNNER_TEMP/assets.txt"
           previous=$(sed -n 's/^WorldStreamTV-\([0-9]*\)\.apk$/\1/p' "$RUNNER_TEMP/assets.txt" | sort -nr | sed -n '1p')
-          if (( code > ${previous:-0} )); then echo "publish=true" >> "$GITHUB_OUTPUT"; fi
-  release:
+          if (( code <= ${previous:-0} )); then
+            echo 'This version is already published or older than the current release.'
+            exit 0
+          fi
+          if [[ "$mode" == github-actions ]]; then
+            if [[ "$WS_AUTO_SIGNING_READY" != true ]]; then
+              echo 'Build verified. Automatic signing awaits one-time environment setup.'
+              exit 0
+            fi
+            test "$(jq -er '.elements | length' "$metadata")" = 1
+            filename=$(jq -er '.elements[0].outputFile' "$metadata")
+            [[ "$filename" =~ ^[A-Za-z0-9._-]+\.apk$ ]]
+            cp "app/build/outputs/apk/release/$filename" "$RUNNER_TEMP/worldstream-unsigned.apk"
+          else
+            jq -e '.blob | strings | test("^[0-9a-f]{40}$")' approved-release.json >/dev/null
+            jq -e '.sha256 | strings | test("^[0-9a-f]{64}$")' approved-release.json >/dev/null
+          fi
+          {
+            echo "publish=true"
+            echo "signing=$mode"
+            echo "code=$code"
+            echo "version=$version"
+          } >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.approval.outputs.publish == 'true' && steps.approval.outputs.signing == 'github-actions'
+        with:
+          name: worldstream-unsigned
+          path: ${{ runner.temp }}/worldstream-unsigned.apk
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true
+
+  sign:
     needs: verify
-    if: needs.verify.outputs.publish == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: needs.verify.outputs.publish == 'true' && needs.verify.outputs.signing == 'github-actions' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: worldstream-signing
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      # No repository checkout and no Gradle/build execution in the signing job.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      - run: sdkmanager 'build-tools;34.0.0'
+      - name: Download and validate the exact verified build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CODE: ${{ needs.verify.outputs.code }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name worldstream-unsigned --dir "$RUNNER_TEMP/unsigned"
+          input="$RUNNER_TEMP/unsigned/worldstream-unsigned.apk"
+          tools="$ANDROID_HOME/build-tools/34.0.0"
+          test -s "$input"
+          "$tools/aapt" dump badging "$input" > "$RUNNER_TEMP/unsigned-badging.txt"
+          info=$(grep '^package:' "$RUNNER_TEMP/unsigned-badging.txt")
+          grep -Fq "name='com.worldstream.tv'" <<< "$info"
+          grep -Fq "versionCode='$CODE'" <<< "$info"
+          grep -Fq "versionName='$VERSION'" <<< "$info"
+          if "$tools/apksigner" verify "$input" >/dev/null 2>&1; then
+            echo 'Expected an unsigned release APK.' >&2
+            exit 1
+          fi
+          "$tools/zipalign" -f 4 "$input" "$RUNNER_TEMP/worldstream-aligned.apk"
+      - name: Sign with original production key
+        env:
+          WS_KEYSTORE_B64: ${{ secrets.WS_KEYSTORE_B64 }}
+          WS_STORE_PASSWORD: ${{ secrets.WS_STORE_PASSWORD }}
+          WS_KEY_ALIAS: ${{ secrets.WS_KEY_ALIAS }}
+          WS_KEY_PASSWORD: ${{ secrets.WS_KEY_PASSWORD }}
+        run: |
+          set +x
+          set -euo pipefail
+          for name in WS_KEYSTORE_B64 WS_STORE_PASSWORD WS_KEY_ALIAS WS_KEY_PASSWORD; do
+            if [[ -z "${!name}" ]]; then
+              echo "Missing signing secret: $name. Run the setup helper." >&2
+              exit 1
+            fi
+          done
+          umask 077
+          keydir=$(mktemp -d "$RUNNER_TEMP/worldstream-key.XXXXXXXX")
+          trap 'rm -rf "$keydir"' EXIT
+          printf '%s' "$WS_KEYSTORE_B64" | base64 --decode > "$keydir/production.keystore"
+          unset WS_KEYSTORE_B64
+          tools="$ANDROID_HOME/build-tools/34.0.0"
+          "$tools/apksigner" sign --ks "$keydir/production.keystore" \
+            --ks-key-alias "$WS_KEY_ALIAS" --ks-pass env:WS_STORE_PASSWORD \
+            --key-pass env:WS_KEY_PASSWORD --v4-signing-enabled false \
+            --out "$RUNNER_TEMP/worldstream-signed.apk" "$RUNNER_TEMP/worldstream-aligned.apk"
+          "$tools/apksigner" verify --print-certs "$RUNNER_TEMP/worldstream-signed.apk" > "$keydir/cert.txt"
+          actual=$(awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}' "$keydir/cert.txt")
+          test "${actual,,}" = abea9d5f598cd148398f313aaee74cc8a83c90206fbf506ac622efaac9401273
+          echo 'Original production certificate verified.'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: worldstream-signed
+          path: ${{ runner.temp }}/worldstream-signed.apk
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true
+
+  release:
+    needs: [verify, sign]
+    if: always() && needs.verify.result == 'success' && needs.verify.outputs.publish == 'true' && (needs.verify.outputs.signing == 'external' || needs.sign.result == 'success') && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency: worldstream-production
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -70,31 +184,53 @@ jobs:
       - name: Verify the signed APK and publish a new release
         env:
           GH_TOKEN: ${{ github.token }}
+          EXPECTED_CODE: ${{ needs.verify.outputs.code }}
+          EXPECTED_VERSION: ${{ needs.verify.outputs.version }}
+          EXPECTED_MODE: ${{ needs.verify.outputs.signing }}
         run: |
           set -euo pipefail
           gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/android-tv/approved-release.json?ref=$GITHUB_SHA" > approved.json
           code=$(jq -er .code approved.json)
           version=$(jq -er .version approved.json)
-          blob=$(jq -er .blob approved.json)
-          sha=$(jq -er .sha256 approved.json)
+          mode=$(jq -er '.signing // "external"' approved.json)
           [[ "$code" =~ ^[1-9][0-9]{0,8}$ && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          [[ "$sha" =~ ^[0-9a-f]{64}$ && "$blob" =~ ^[0-9a-f]{40}$ ]]
+          test "$code" = "$EXPECTED_CODE"
+          test "$version" = "$EXPECTED_VERSION"
+          test "$mode" = "$EXPECTED_MODE"
+          # Recheck under release concurrency; never replace assets or publish old builds.
+          gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq '.[].assets[].name' > "$RUNNER_TEMP/assets.txt"
+          previous=$(sed -n 's/^WorldStreamTV-\([0-9]*\)\.apk$/\1/p' "$RUNNER_TEMP/assets.txt" | sort -nr | sed -n '1p')
+          if (( code <= ${previous:-0} )); then
+            echo 'This version has already been published or superseded.'
+            exit 0
+          fi
           apk="WorldStreamTV-$code.apk"
-          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/git/blobs/$blob" > "$apk"
+          case "$mode" in
+            github-actions)
+              gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name worldstream-signed --dir "$RUNNER_TEMP/signed"
+              mv "$RUNNER_TEMP/signed/worldstream-signed.apk" "$apk"
+              sha=$(sha256sum "$apk" | awk '{print $1}')
+              ;;
+            external)
+              blob=$(jq -er .blob approved.json)
+              sha=$(jq -er .sha256 approved.json)
+              [[ "$sha" =~ ^[0-9a-f]{64}$ && "$blob" =~ ^[0-9a-f]{40}$ ]]
+              gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/git/blobs/$blob" > "$apk"
+              ;;
+            *) exit 1 ;;
+          esac
           printf '%s  %s\n' "$sha" "$apk" > "$apk.sha256"
           sha256sum -c "$apk.sha256"
           tools="$ANDROID_HOME/build-tools/34.0.0"
           "$tools/apksigner" verify --print-certs "$apk" > cert.txt
-          grep -i "certificate SHA-256 digest:" cert.txt
           actual=$(awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}' cert.txt)
           test "${actual,,}" = abea9d5f598cd148398f313aaee74cc8a83c90206fbf506ac622efaac9401273
-          echo "Verified release certificate"
+          echo 'Verified release certificate'
           "$tools/aapt" dump badging "$apk" > badging.txt
           info=$(grep '^package:' badging.txt)
-          echo "$info"
           grep -Fq "name='com.worldstream.tv'" <<< "$info"
           grep -Fq "versionCode='$code'" <<< "$info"
           grep -Fq "versionName='$version'" <<< "$info"
-          echo "Verified application ID, version and build code"
+          echo 'Verified application ID, version and build code'
           jq -er .notes approved.json > notes.txt
           gh release create "tv-$code" "$apk" "$apk.sha256" --repo "$GITHUB_REPOSITORY" --latest --target "$GITHUB_SHA" --title "WorldStream TV $version" --notes-file notes.txt
