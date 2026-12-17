@@ -18,20 +18,43 @@ public class CatalogTest {
   }
 
   @Test
-  public void rejectsLowAndUnknownVideo() {
-    assertFalse(full(1280, 720));
-    assertFalse(full(-1, -1));
-    assertFalse(full(1920, 800));
-    assertFalse(full(1440, 1080));
-    assertTrue(full(1920, 1080));
-    assertTrue(full(3840, 2160));
+  public void acceptsAnyResolutionAndUnlabeledEntries() {
+    for (String label : new String[] {"(240p)", "(360p)", "(480p)", "(720p)", "(1080i)", "(1080p)", "(2160p)", ""}) {
+      List<Item> rows = directory(entry("Station " + label, url), "World");
+      assertEquals(1, rows.size());
+      assertEquals("Station", rows.get(0).name);
+    }
+    assertEquals(2, sample().size());
   }
 
   @Test
-  public void onlyExplicitHd() {
-    for (String bad : new String[] {"(720p)", "(1080i)", "FHD", "1080p", "(480p)", ""})
-      assertTrue(directory(entry("Station " + bad, url), "US").isEmpty());
-    assertEquals(2, sample().size());
+  public void worldwideCountryGroupingAndLegacyFavorites() {
+    String body = "#EXTINF:-1 tvg-id=\"News.us@SD\" group-title=\"News;General\",News (480p)\n" + url + "\n"
+        + "#EXTINF:-1 tvg-id=\"News.do\" group-title=\"News;General\",News (1080p)\n" + url + "?do\n"
+        + "#EXTINF:-1 tvg-id=\"News.jp\" group-title=\"News;General\",News (720p)\n" + url + "?jp\n"
+        + "#EXTINF:-1 tvg-id=\"News.fr\" group-title=\"News;General\",News\n" + url + "?fr\n"
+        + entry("Unknown", url + "?unknown");
+    List<Item> rows = directory(body, "World");
+    assertEquals(5, rows.size());
+    assertEquals("US|News|News;General", rows.get(0).key);
+    assertEquals("DO|News|News;General", rows.get(1).key);
+    assertEquals("JP", rows.get(2).country);
+    assertEquals("FR", rows.get(3).country);
+    assertNotEquals(rows.get(2).key, rows.get(3).key);
+    assertEquals("", rows.get(4).country);
+    assertTrue(categoryMatches(rows.get(0), "General"));
+    assertFalse(categoryMatches(rows.get(0), "Sports"));
+    assertEquals(5, select(rows, 1, "", Collections.emptyList()).size());
+    assertEquals(1, select(rows, 2, "", Collections.emptyList()).size());
+    assertEquals(1, select(rows, 6, "", Collections.singleton("US|News|News;General")).size());
+    assertEquals(1, select(rows, 8, "Japan", Collections.emptyList()).size());
+  }
+
+  @Test
+  public void alternateResolutionsKeepBackupUrls() {
+    List<Item> rows = directory(entry("News (720p)", url) + entry("News (480p)", url + "?sd"), "World");
+    assertEquals(1, rows.size());
+    assertEquals(Collections.singletonList(url + "?sd"), rows.get(0).backups);
   }
 
   @Test
@@ -63,7 +86,7 @@ public class CatalogTest {
 
   @Test
   public void countryAndSport() {
-    assertEquals(0, select(sample(), 1, "", Collections.emptyList()).size());
+    assertEquals(2, select(sample(), 1, "", Collections.emptyList()).size());
     assertEquals(2, select(sample(), 2, "", Collections.emptyList()).size());
     assertEquals(2, select(sample(), 3, "", Collections.emptyList()).size());
   }
