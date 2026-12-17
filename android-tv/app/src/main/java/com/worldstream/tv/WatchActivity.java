@@ -17,7 +17,7 @@ public final class WatchActivity extends Activity implements Player.Listener {
   private ExoPlayer player;
   private PlayerView view;
   private TextView cover;
-  private boolean strict, approved, started, blocked, sized, retried, frame;
+  private boolean live, started, blocked, retried;
   private String key;
   private final Handler clock = new Handler(Looper.getMainLooper());
   private final Runnable timeout =
@@ -27,7 +27,7 @@ public final class WatchActivity extends Activity implements Player.Listener {
   public void onCreate(Bundle b) {
     super.onCreate(b);
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-    strict = getIntent().getBooleanExtra("live", true);
+    live = getIntent().getBooleanExtra("live", true);
     key = getIntent().getStringExtra("key");
     FrameLayout root = new FrameLayout(this);
     view = new PlayerView(this);
@@ -50,11 +50,8 @@ public final class WatchActivity extends Activity implements Player.Listener {
   }
 
   private void open() {
-    approved = !strict;
-    sized = false;
-    frame = false;
     cover.setVisibility(View.VISIBLE);
-    cover.setText(strict ? "Checking for Full HD…" : "Opening video…");
+    cover.setText(live ? "Opening live channel…" : "Opening video…");
     player =
         new ExoPlayer.Builder(
                 this, new DefaultRenderersFactory(this).setEnableDecoderFallback(true))
@@ -70,94 +67,26 @@ public final class WatchActivity extends Activity implements Player.Listener {
                 .build());
     }
     view.setPlayer(player);
-    if (strict) player.setVolume(0f);
     player.addListener(this);
     player.setMediaItem(MediaItem.fromUri(getIntent().getStringExtra("url")));
     if (getIntent().hasExtra("webPosition"))
       player.seekTo(getIntent().getLongExtra("webPosition", 0L));
-    else if (!strict) player.seekTo(prefs().getLong("seek:" + key, 0L));
+    else if (!live) player.seekTo(prefs().getLong("seek:" + key, 0L));
     player.prepare();
-    if (!strict) player.play();
+    player.play();
     clock.postDelayed(timeout, 30000);
   }
 
-  // A minimum-size preference alone can fall back to a lower rendition in Media3.
-  // Prepare paused, bind only supported Full HD variants, then check decoded dimensions.
-  @Override
-  public void onTracksChanged(Tracks tracks) {
-    if (!strict || blocked || player == null || tracks.isEmpty()) return;
-    Tracks.Group best = null;
-    List<Integer> eligible = null;
-    boolean selected = false, bad = false;
-    for (Tracks.Group g : tracks.getGroups()) {
-      if (g.getType() != C.TRACK_TYPE_VIDEO) continue;
-      List<Integer> ok = new ArrayList<>();
-      for (int n = 0; n < g.length; n++) {
-        Format f = g.getTrackFormat(n);
-        boolean valid = g.isTrackSupported(n) && Catalog.full(f.width, f.height);
-        if (valid) ok.add(n);
-        if (g.isTrackSelected(n)) {
-          selected = true;
-          if (!valid) bad = true;
-        }
-      }
-      if (!ok.isEmpty() && (best == null || g.isSelected())) {
-        best = g;
-        eligible = ok;
-      }
-    }
-    if (best == null) {
-      fail("No supported 1920 × 1080 or higher track was found. Try another source.");
-      return;
-    }
-    TrackSelectionOverride desired =
-        new TrackSelectionOverride(best.getMediaTrackGroup(), eligible);
-    if (!desired.equals(
-        player.getTrackSelectionParameters().overrides.get(desired.mediaTrackGroup))) {
-      approved = false;
-      player.pause();
-      cover.setVisibility(View.VISIBLE);
-      player.setTrackSelectionParameters(
-          player.getTrackSelectionParameters().buildUpon().setOverrideForType(desired).build());
-    }
-    if (bad && approved) {
-      fail("The selected track dropped below Full HD.");
-      return;
-    }
-    if (selected && !bad && !approved) {
-      approved = true;
-      player.play();
-      reveal();
-    }
-  }
-
-  @Override
-  public void onVideoSizeChanged(VideoSize s) {
-    if (!strict || blocked || player == null) return;
-    if (!Catalog.full(s.width, s.height)) {
-      sized = false;
-      cover.setVisibility(View.VISIBLE);
-      if (approved && (s.width > 0 || s.height > 0))
-        fail("Video dropped below Full HD. Playback stopped.");
-      return;
-    }
-    sized = true;
-    reveal();
-  }
-
+  // Media3 selects supported tracks adaptively at any available resolution.
   @Override
   public void onRenderedFirstFrame() {
-    frame = true;
-    reveal();
-  }
-
-  private void reveal() {
-    if (blocked || !frame || !approved || (strict && !sized)) return;
+    if (blocked || player == null) return;
     cover.setVisibility(View.GONE);
     player.setVolume(1f);
     clock.removeCallbacks(timeout);
-    if (started || key == null || key.isEmpty()) return;
+    if (started) return;
     started = true;
+    if (key == null || key.isEmpty()) return;
     List<String> ids = history(prefs());
     ids.remove(key);
     ids.add(0, key);
@@ -184,7 +113,7 @@ public final class WatchActivity extends Activity implements Player.Listener {
   @Override
   public void onPlayerError(PlaybackException err) {
     if (blocked || player == null) return;
-    if (strict
+    if (live
         && !retried
         && (err.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW
             || err.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT)) {
@@ -199,14 +128,14 @@ public final class WatchActivity extends Activity implements Player.Listener {
 
   private void fail(String msg) {
     if (blocked || player == null || isFinishing()) return;
-    if (!strict && !started && !isFinishing()) {
+    if (!started && !isFinishing()) {
       ArrayList<String> alternatives = getIntent().getStringArrayListExtra("backups");
       if (alternatives != null && !alternatives.isEmpty()) {
         String next = alternatives.remove(0);
-        if (ShuttlePolicy.stable(next)) {
+        if (live ? Catalog.safe(next) : ShuttlePolicy.stable(next)) {
           release();
           getIntent().putExtra("url", next).putStringArrayListExtra("backups", alternatives);
-          Toast.makeText(this, "Trying the next verified source…", Toast.LENGTH_SHORT).show();
+          Toast.makeText(this, "Trying another source…", Toast.LENGTH_SHORT).show();
           open();
           return;
         }
@@ -239,7 +168,7 @@ public final class WatchActivity extends Activity implements Player.Listener {
   private void release() {
     clock.removeCallbacks(timeout);
     if (player == null) return;
-    if (!strict && started && key != null) {
+    if (!live && started && key != null && !key.isEmpty()) {
       long pos = player.getCurrentPosition();
       if (player.getPlaybackState() == Player.STATE_ENDED) pos = 0;
       prefs().edit().putLong("seek:" + key, pos).apply();

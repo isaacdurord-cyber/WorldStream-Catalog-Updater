@@ -6,8 +6,8 @@ android {
         applicationId 'com.worldstream.tv'
         minSdk 23
         targetSdk 35
-        versionCode 20205
-        versionName '2.2.5'
+        versionCode 20206
+        versionName '2.2.6'
         resValue 'string', 'app_name', 'WorldStream TV'
     }
     compileOptions {
