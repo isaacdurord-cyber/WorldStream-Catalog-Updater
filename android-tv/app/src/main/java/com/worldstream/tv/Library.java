@@ -52,7 +52,7 @@ final class Library {
     HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
     c.setConnectTimeout(6500);
     c.setReadTimeout(9000);
-    c.setRequestProperty("User-Agent", "WorldStreamTV/2.1");
+    c.setRequestProperty("User-Agent", "WorldStreamTV/2.2.6");
     try {
       return read(c.getInputStream(), limit);
     } finally {
@@ -65,7 +65,7 @@ final class Library {
         () -> {
           File file = new File(cache, "channels-" + id);
           boolean directory = !id.equals("feed");
-          int limit = directory ? 3000000 : 12000000;
+          int limit = directory ? 24000000 : 12000000;
           List<Catalog.Item> saved = null;
           if (directory && file.exists()) {
             try {
