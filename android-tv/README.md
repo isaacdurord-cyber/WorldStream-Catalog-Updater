@@ -1,6 +1,6 @@
-# WorldStream TV 2.2.5
+# WorldStream TV 2.2.6 (release candidate)
 
-WorldStream TV is the production package com.worldstream.tv, build 20205. It targets Android-based television devices running API 23 or higher. For a first installation, use WorldStreamTV-20205.apk. On 2.2.4 choose Settings → Check for updates to install this patch in place. Keep WorldStream Preview installed until your catalog works in the new app. The two packages have separate data. If Android refuses to replace a legacy app with a different signature, keep its data and check which package is installed before uninstalling anything.
+WorldStream TV is the production package com.worldstream.tv, build 20206. It targets Android-based television devices running API 23 or higher. For a first installation, use WorldStreamTV-20206.apk. After publication, on 2.2.5 choose Settings → Check for updates to install this patch in place. Keep WorldStream Preview installed until your catalog works in the new app. The two packages have separate data. If Android refuses to replace a legacy app with a different signature, keep its data and check which package is installed before uninstalling anything.
 
 ## Telegram watch links
 
@@ -26,17 +26,17 @@ Settings → Check for updates performs an immediate check. The production app c
 
 ## Using the app
 
-- Choose Live TV and switch between USA and Dominican Rep. The app fetches the iptv-org country directories over HTTPS and caches them locally for six hours. Settings can refresh both. Offline cached listings still need a connection for playback.
+- Choose Live TV → Worldwide to browse the full IPTV-org index at https://iptv-org.github.io/iptv/index.m3u. Filter by country and category, use the Dominican Republic shortcut, or choose My channels for the existing private Telegram feed. Country is derived from the playlist metadata; unidentified stations appear under Unknown country. The global list is cached for six hours and Settings → Refresh directories fetches it again. Offline cached listings still need a connection for playback.
 - Select a card with OK to open its details. Hold OK to save or remove it. My list also contains History. History tracks the last 30 catalog videos that reached a first video frame. External providers and one-off links are excluded. Search matches titles, categories, sports and leagues, ignoring case and accents.
 - Sports shows catalog events by sport and league, official league links and sports directory entries. The league links open their own schedules. WorldStream does not infer a live game from a station name.
 - Movies and TV shows include links to official provider pages. Your TV needs a compatible link handler, app or browser. Geographic, account and subscription requirements can apply. Quality and watch history inside an external service are controlled by that service.
 - Settings can open one authorized HTTPS stream or connect a provider catalog. Only use sources you have permission to watch. Public directory inclusion does not establish permission.
 
-## Full HD policy
+## Playback quality
 
-Directory entries must have HTTPS links and explicit 1080p, 1440p, 2160p or 4320p labels. Duplicates are filtered by country, title and category. The list is a set of candidates. Region restrictions, downtime, authentication and stale labels can prevent playback.
+The worldwide directory imports HTTPS entries regardless of their advertised resolution, including entries without a quality label. HTTP-only links remain excluded under the existing HTTPS-only network policy. Duplicate station names within a country and category are combined, retaining up to eight alternate stream URLs for startup fallback. The US/DO channel key format is preserved when country metadata matches; older saved entries that no longer exist in the new directory cannot be played.
 
-For native live channels and events, the player starts behind a cover, limits selected video tracks to supported variants at least 1920 pixels wide and 1080 pixels high, and checks actual video size. It can reject streams with unknown dimensions, including some valid single-variant feeds. A source without a compatible track will fail. Slow connections can buffer. The size check cannot prove native capture quality, distinguish every interlaced feed or detect upstream upscaling. It does not force an external provider or an on-demand movie to play in Full HD.
+Media3 selects supported video tracks automatically, with no minimum resolution or decoded-size rejection. Live playback uses the live edge instead of saved seek positions. Movies, private catalogs and the software update system remain separate. A listing is not proof of availability or authorization: geo restrictions, downtime, incompatible formats, and authentication may prevent playback. Use only streams you have permission to watch.
 
 ## Authorized catalog
 
@@ -65,13 +65,13 @@ Use JDK 17 for Gradle, Android SDK 35, Build Tools 34.0.0 and the included Gradl
 
 Find the preview at app/build/outputs/apk/debug/app-debug.apk. Android Studio may default to Java 25, which caused this version of Android lint to fail on this PC. Select a JDK 17 Gradle JVM.
 
-Before a release, test the D-pad, search and Back flow, a 720-only rejection, mixed 720/1080 adaptive HLS, a working Full HD stream, audio sync, channel changes, sleep and wake, offline refresh, restart persistence and a signed update on each target device. Unit tests do not replace these checks.
+Before a release, test the D-pad, search and Back flow, a 480p-only stream, a 720p-only stream, unlabeled channels, mixed 720/1080 adaptive HLS, a working Full HD stream, country/category filters, existing US/DO favorites, audio sync, channel changes, sleep and wake, offline refresh, restart persistence and a signed update on each target device. Unit tests do not replace these checks.
 
 ## Publishing from GitHub
 
 The WorldStream TV workflow runs tests, lint and builds for both variants on relevant pushes to main and pull requests. Only a matching release approval on main can publish an APK. Pull requests cannot publish.
 
-1. Bump versionCode and versionName together in android-tv/app/build.gradle. For example, the next patch after 2.2.5 could be 2.2.6 with code 20206.
+1. Bump versionCode and versionName together in android-tv/app/build.gradle. This candidate is 2.2.6 with code 20206.
 2. Build, test and sign the release locally on the signing PC using the original WorldStream certificate. Keep the private key and password out of this repository.
 3. With approval to release, upload the signed bytes as a Git blob to this repository. Set android-tv/approved-release.json to its blob ID, the file's SHA-256 digest, version, numeric code and notes. Push to main. The temporary blob must be available until publication. If it expires, upload the same signed bytes before rerunning the workflow.
 4. GitHub checks the rebuilt version, file hash, package, certificate and version progression. It then publishes a release tagged tv-<versionCode> with asset WorldStreamTV-<versionCode>.apk and its checksum. Never replace existing release assets. The app reads the latest release. Re-run the workflow from Actions if a transient error prevents publication.
@@ -81,3 +81,16 @@ Release certificate SHA-256 fingerprint
     abea9d5f598cd148398f313aaee74cc8a83c90206fbf506ac622efaac9401273
 
 The source ZIP contains no production private key, bot token or personal catalog. Android Studio defaults to Preview for local development. The production updater is enabled in release builds only.
+
+## Release from Windows without Codex
+
+1. Review and merge the source changes to main after GitHub Actions passes. Open that revision of android-tv in Android Studio.
+2. Use Build → Generate Signed Bundle / APK → APK → release. Select the exact existing production keystore and alias on your computer. Never create a new key for this app update. Do not send the keystore, passwords, account credentials, or private Telegram address to anyone.
+3. Verify a signed update on your TV without uninstalling 2.2.5, including saved favorites, Telegram entries and adaptive playback.
+4. Install GitHub CLI if needed and sign in locally with `gh auth login`. Run the helper in PowerShell from android-tv (substitute your signed APK path):
+
+   ```powershell
+   .\Publish-WorldStream.ps1 -Apk "C:\path\to\app-release.apk"
+   ```
+
+   This validates the APK, signing fingerprint and source version, without publishing. If it passes, run again with `-Publish` and confirm. The helper submits approval metadata to main using your GitHub login; Actions verifies the signed APK and publishes the new release. It does not bypass the existing certificate check. Watch the existing WorldStream TV workflow in GitHub Actions. Check for updates on the TV once the new release appears.
