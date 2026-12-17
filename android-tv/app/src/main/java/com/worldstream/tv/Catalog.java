@@ -7,14 +7,16 @@ import java.util.regex.*;
 import org.json.*;
 
 final class Catalog {
-  private static final Pattern HD =
-      Pattern.compile("\\((1080|1440|2160|4320)p\\)", Pattern.CASE_INSENSITIVE);
+  private static final Pattern RESOLUTION =
+      Pattern.compile("\\([0-9]{3,4}[pi]\\)", Pattern.CASE_INSENSITIVE);
+  private static final Pattern TVG_ID = Pattern.compile("tvg-id=\"([^\"]*)\"");
+  private static final Pattern COUNTRY = Pattern.compile("tvg-country=\"([^\"]*)\"");
+  private static final Pattern ID_COUNTRY =
+      Pattern.compile("\\.([a-z]{2})(?:@[^ ]*)?$", Pattern.CASE_INSENSITIVE);
+  private static final Set<String> COUNTRIES =
+      new HashSet<>(Arrays.asList(Locale.getISOCountries()));
   private static final Pattern GROUP = Pattern.compile("group-title=\"([^\"]*)\"");
   private static final Pattern LOGO = Pattern.compile("tvg-logo=\"([^\"]*)\"");
-
-  static boolean full(int w, int h) {
-    return w >= 1920 && h >= 1080;
-  }
 
   static String norm(String s) {
     return Normalizer.normalize(s, Normalizer.Form.NFD)
@@ -35,13 +37,16 @@ final class Catalog {
   }
 
   static class Item {
-    final String kind, name, group, url, icon, key, search;
+    final String kind, name, group, url, icon;
+    String key, search;
 
     String watchPage = "";
+    String country = "";
     final ArrayList<String> backups = new ArrayList<>();
 
     Item(String k, String n, String g, String u, String i) {
       kind = k;
+      if (k.equals("US") || k.equals("DO")) country = k;
       name = n;
       group = g;
       url = u;
@@ -51,7 +56,11 @@ final class Catalog {
     }
 
     boolean live() {
-      return kind.equals("US") || kind.equals("DO") || kind.equals("Event") || kind.equals("Live");
+      return kind.equals("US") || kind.equals("DO") || kind.equals("World") || kind.equals("Event") || kind.equals("Live");
+    }
+
+    boolean directoryChannel() {
+      return kind.equals("US") || kind.equals("DO") || kind.equals("World");
     }
 
     boolean external() {
@@ -65,9 +74,7 @@ final class Catalog {
     }
 
     String label() {
-      return kind.equals("US")
-          ? "USA"
-          : kind.equals("DO") ? "Dominican Republic" : external() ? "Provider" : kind;
+      return directoryChannel() ? countryName(country) : external() ? "Provider" : kind;
     }
   }
 
@@ -76,10 +83,40 @@ final class Catalog {
     return m.find() ? m.group(1) : "";
   }
 
+  static String countryName(String code) {
+    if (code.isEmpty()) return "Unknown country";
+    if (code.equals("US")) return "USA";
+    return new Locale("", code).getDisplayCountry(Locale.ENGLISH);
+  }
+
+  static String countryCode(String meta) {
+    String explicit = attr(COUNTRY, meta).trim().toUpperCase(Locale.ROOT);
+    if (explicit.equals("UK")) explicit = "GB";
+    if (COUNTRIES.contains(explicit)) return explicit;
+    Matcher m = ID_COUNTRY.matcher(attr(TVG_ID, meta));
+    if (m.find()) {
+      String code = m.group(1).toUpperCase(Locale.ROOT);
+      if (code.equals("UK")) code = "GB";
+      if (COUNTRIES.contains(code)) return code;
+    }
+    return "";
+  }
+
+  // The title starts at the first comma outside quoted M3U attributes.
+  static int titleStart(String meta) {
+    boolean quoted = false;
+    for (int i = 0; i < meta.length(); i++) {
+      char c = meta.charAt(i);
+      if (c == '"') quoted = !quoted;
+      else if (c == ',' && !quoted) return i + 1;
+    }
+    return -1;
+  }
+
   static List<Item> directory(String body, String code) {
     Map<String, Item> map = new LinkedHashMap<>();
     String meta = "";
-    for (String line : body.split("\n")) {
+    for (String line : body.split("\\n")) {
       line = line.trim();
       if (line.startsWith("#EXTINF:")) {
         meta = line;
@@ -88,18 +125,33 @@ final class Catalog {
       if (line.isEmpty() || line.startsWith("#")) continue;
       String desc = meta;
       meta = "";
-      int idx = desc.indexOf("\",");
-      if (idx < 0) idx = desc.indexOf(',') - 1;
+      int idx = titleStart(desc);
       if (idx < 0 || !safe(line)) continue;
-      String title = desc.substring(idx + 2).trim();
-      if (!HD.matcher(title).find()) continue;
-      String name = HD.matcher(title).replaceFirst("").replaceAll(" +", " ").trim();
+      String name = RESOLUTION.matcher(desc.substring(idx).trim())
+          .replaceFirst("").replaceAll(" +", " ").trim();
       String group = attr(GROUP, desc);
       if (name.isEmpty()) continue;
-      Item it = new Item(code, name, group.isEmpty() ? "General" : group, line, attr(LOGO, desc));
-      if (!map.containsKey(it.key)) map.put(it.key, it);
+      String country = code.equals("World") ? countryCode(desc) : code;
+      // Keep the US/DO key format used by version 2.2.5 favorites and history.
+      String kind = country.equals("US") || country.equals("DO") ? country : code;
+      Item it = new Item(kind, name, group.isEmpty() ? "General" : group, line, attr(LOGO, desc));
+      it.country = country;
+      if (kind.equals("World")) it.key += "|" + country;
+      it.search = norm(it.name + " " + it.group + " " + it.kind + " " + countryName(country));
+      String key = it.key;
+      Item prior = map.get(key);
+      if (prior == null) map.put(key, it);
+      else if (!prior.url.equals(line) && !prior.backups.contains(line)
+          && prior.backups.size() < 8) prior.backups.add(line);
     }
     return new ArrayList<>(map.values());
+  }
+
+  static boolean categoryMatches(Item item, String category) {
+    if (category.isEmpty()) return true;
+    for (String group : item.group.split(";"))
+      if (group.trim().equalsIgnoreCase(category)) return true;
+    return false;
   }
 
   static List<Item> providers() {
@@ -190,7 +242,7 @@ final class Catalog {
     for (Item i : items) {
       boolean keep =
           switch (tab) {
-            case 1 -> i.kind.equals("US");
+            case 1 -> i.directoryChannel();
             case 2 -> i.kind.equals("DO");
             case 3 -> i.sports();
             case 4 -> i.kind.equals("Movie") || i.kind.equals("Open movie");
