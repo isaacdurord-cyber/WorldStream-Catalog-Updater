@@ -1,7 +1,6 @@
 {
-  "code": 20205,
-  "version": "2.2.5",
-  "blob": "2d871bb8c1ee0769aa1b3e27e50f0c9dd3cd34ca",
-  "sha256": "07bd03a0995e747d72c569eaf07f743ed29577070dbf498cae0278d6e7b4b507",
-  "notes": "Paste a ShuttleTV /watch/ link in the paired Telegram bot. Refresh directories, select Movies or TV Shows, then choose Play. Direct MP4 and HLS sources use the TV player when verified. Web-only titles open their exact page. Hold OK and select Servers to switch available CineSrc sources. Playback availability depends on the provider. Use only content you are authorized to watch."
+  "code": 20206,
+  "version": "2.2.6",
+  "signing": "github-actions",
+  "notes": "Worldwide IPTV-org directory with country and category filters, automatic adaptive playback at available supported resolutions, and alternate streams. Existing Telegram integration, favorites, history, signing identity and in-app updates are preserved. Streams are subject to provider availability and access."
 }

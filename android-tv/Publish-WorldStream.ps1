@@ -49,7 +49,9 @@ if (($gradle.Trim() -replace "\r\n", "`n") -ne ($remoteText.Trim() -replace "\r\
 }
 $approval = Invoke-GhJson @("api", "repos/$repo/contents/android-tv/approved-release.json?ref=main")
 $prior = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($approval.content)) | ConvertFrom-Json
-if ($code -le [int]$prior.code) { throw "The new build code must exceed the current approved release." }
+if ($code -lt [int]$prior.code -or ($code -eq [int]$prior.code -and $prior.signing -ne "github-actions")) {
+    throw "The build code must exceed the current approved release or replace a pending automatic signing approval."
+}
 if ((Read-Host "Submit production release approval for $version ($code)? Type YES") -cne "YES") { exit 0 }
 $temp = [IO.Path]::GetTempFileName()
 $utf8 = New-Object Text.UTF8Encoding($false)
