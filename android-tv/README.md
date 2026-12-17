@@ -69,7 +69,7 @@ Before a release, test the D-pad, search and Back flow, a 480p-only stream, a 72
 
 ## Publishing from GitHub
 
-The WorldStream TV workflow runs tests, lint and builds for both variants on relevant pushes to main and pull requests. Only a matching release approval on main can publish an APK. Pull requests cannot publish.
+The WorldStream TV workflow runs tests, lint and builds for both variants on relevant pushes to main and pull requests. Only a matching release approval on main can publish an APK. Pull requests cannot sign or publish.
 
 1. Bump versionCode and versionName together in android-tv/app/build.gradle. This candidate is 2.2.6 with code 20206.
 2. Build, test and sign the release locally on the signing PC using the original WorldStream certificate. Keep the private key and password out of this repository.
@@ -82,7 +82,7 @@ Release certificate SHA-256 fingerprint
 
 The source ZIP contains no production private key, bot token or personal catalog. Android Studio defaults to Preview for local development. The production updater is enabled in release builds only.
 
-## Release from Windows without Codex
+## Optional manual release from Windows without Codex
 
 1. Review and merge the source changes to main after GitHub Actions passes. Open that revision of android-tv in Android Studio.
 2. Use Build → Generate Signed Bundle / APK → APK → release. Select the exact existing production keystore and alias on your computer. Never create a new key for this app update. Do not send the keystore, passwords, account credentials, or private Telegram address to anyone.
@@ -94,3 +94,22 @@ The source ZIP contains no production private key, bot token or personal catalog
    ```
 
    This validates the APK, signing fingerprint and source version, without publishing. If it passes, run again with `-Publish` and confirm. The helper submits approval metadata to main using your GitHub login; Actions verifies the signed APK and publishes the new release. It does not bypass the existing certificate check. Watch the existing WorldStream TV workflow in GitHub Actions. Check for updates on the TV once the new release appears.
+
+
+## Automatic signing and publication (Windows one-time setup)
+
+The owner can enable automatic release signing without uploading credentials to chat. Install GitHub CLI from https://cli.github.com/ and make sure Android Studio's Java installation (keytool.exe) is available. Download the current Android project or clone the repository, open PowerShell in its android-tv directory, and run:
+
+```powershell
+.\Setup-WorldStream-AutoSigning.ps1
+```
+
+The helper finds potential release keystores in common local project folders, asks for the original alias and passwords privately, and verifies the public certificate fingerprint before saving any credentials. You can optionally provide `-Keystore "C:\path\to\production.jks"` and `-Alias "your-alias"`. Do not choose debug.keystore.
+
+It creates or checks the `worldstream-signing` GitHub Actions environment and its exact main-only deployment branch rule, then stores the key and passwords in environment secrets and enables the repository variable WS_AUTO_SIGNING_READY. No credentials are committed or printed. GitHub Actions verifies the production package before signing and again before publication. Separate runners build, sign, and release; the signing runner does not check out or execute project source.
+
+After setup, the helper starts the existing workflow on main. The approved 2.2.6 release will be built, signed, checked, and published if all checks pass. The TV still checks for updates normally.
+
+For future approved releases: update versionCode/versionName in app/build.gradle and set android-tv/approved-release.json to the matching code/version, `"signing": "github-actions"`, and release notes. Merge reviewed changes into main. The workflow signs only matching, newer versions and never replaces existing release assets. The older externally signed blob mode remains available by omitting signing (or setting it to external) and providing the blob/checksum.
+
+**Security:** GitHub Actions secrets can be used by trusted workflows on main; protect that branch from untrusted writers and carefully review workflow changes. Automatic release signing does not require a manual approval for each version; configure an environment reviewer if you prefer that safeguard. Maintain a secure offline backup of the original keystore. To disable cloud signing, delete the WS_AUTO_SIGNING_READY repository variable and all four worldstream-signing environment secrets. Do not delete the original local key.
