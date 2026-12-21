@@ -7,29 +7,27 @@
     }
   ],
   "website_discovery": {
-    "checked_at": "2026-12-20T14:03:50.042046+00:00",
+    "checked_at": "2026-12-21T17:34:22.477078+00:00",
     "sites": [
       {
         "site": "Movy",
         "homepage": "https://www.movy.sx",
         "homepage_check": {
-          "status": "reachable",
-          "http_status": 200,
-          "content_type": "text/html"
+          "status": "unavailable",
+          "error_type": "URLError"
         },
         "public_documents": {
           "/robots.txt": {
-            "status": "reachable",
-            "http_status": 200,
-            "content_type": "text/plain"
+            "status": "unavailable",
+            "error_type": "URLError"
           },
           "/.well-known/openapi.json": {
-            "status": "http_error",
-            "http_status": 404
+            "status": "unavailable",
+            "error_type": "URLError"
           },
           "/openapi.json": {
-            "status": "http_error",
-            "http_status": 404
+            "status": "unavailable",
+            "error_type": "URLError"
           }
         },
         "integration_status": "not_verified",
