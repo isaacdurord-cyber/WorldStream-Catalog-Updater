@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "count": 25,
+  "count": 24,
   "items": [
     {
       "id": "provider:mdn-flower-test",
@@ -347,31 +347,6 @@
           "mime_type": "video/webm",
           "priority": 1,
           "license_note": "CC BY-SA 4.0"
-        }
-      ]
-    },
-    {
-      "id": "commons:79141559",
-      "type": "movie",
-      "title": "Le Voyage dans la lune (black and white, 1902)",
-      "poster": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6c/Le_Voyage_dans_la_lune_%28black_and_white%2C_1902%29.webm/500px-Le_Voyage_dans_la_lune_%28black_and_white%2C_1902%29.webm.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo",
-      "description": "Silent French short film. A Trip to the Moon (Georges Méliès, Science fiction).",
-      "genre": "Open media",
-      "year": "",
-      "metadata_url": "https://commons.wikimedia.org/wiki/File%3ALe_Voyage_dans_la_lune_%28black_and_white%2C_1902%29.webm",
-      "playback_url": "https://upload.wikimedia.org/wikipedia/commons/6/6c/Le_Voyage_dans_la_lune_%28black_and_white%2C_1902%29.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
-      "playable": true,
-      "metadata_source": "wikimedia-commons",
-      "license_note": "Public domain",
-      "media_type": "video/webm",
-      "attribution": "Georges Méliès",
-      "playback_sources": [
-        {
-          "url": "https://upload.wikimedia.org/wikipedia/commons/6/6c/Le_Voyage_dans_la_lune_%28black_and_white%2C_1902%29.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
-          "provider": "wikimedia-commons",
-          "mime_type": "video/webm",
-          "priority": 1,
-          "license_note": "Public domain"
         }
       ]
     },
