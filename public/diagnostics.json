@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "count": 29,
+  "count": 27,
   "items": [
     {
       "id": "provider:mdn-flower-test",
@@ -272,31 +272,6 @@
           "mime_type": "video/webm",
           "priority": 1,
           "license_note": "CC BY-SA 3.0"
-        }
-      ]
-    },
-    {
-      "id": "commons:64316992",
-      "type": "movie",
-      "title": "Frozen drop",
-      "poster": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/09/Frozen_drop.webm/960px-Frozen_drop.webm.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo",
-      "description": "Frozen drop of water in a very cold environment, approximately -180 degrees Celsius. You can observe the beautful ice crystals formation. First, I put a copper plate in a foam box, and cooled it with liquid nitrogen at its boiling point. After that, I began to drip water droplets on the surface of the cold copper plate, from which they began to freeze very quickly. At a certain height the temperature increased, causing the water vapor floating above the nitrogen layer to condense on the surface ",
-      "genre": "Open media",
-      "year": "",
-      "metadata_url": "https://commons.wikimedia.org/wiki/File%3AFrozen_drop.webm",
-      "playback_url": "https://upload.wikimedia.org/wikipedia/commons/0/09/Frozen_drop.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
-      "playable": true,
-      "metadata_source": "wikimedia-commons",
-      "license_note": "CC BY 4.0",
-      "media_type": "video/webm",
-      "attribution": "Maxim Bilovitskiy",
-      "playback_sources": [
-        {
-          "url": "https://upload.wikimedia.org/wikipedia/commons/0/09/Frozen_drop.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
-          "provider": "wikimedia-commons",
-          "mime_type": "video/webm",
-          "priority": 1,
-          "license_note": "CC BY 4.0"
         }
       ]
     },
@@ -647,31 +622,6 @@
           "mime_type": "video/webm",
           "priority": 1,
           "license_note": "CC BY-SA 3.0"
-        }
-      ]
-    },
-    {
-      "id": "commons:27492741",
-      "type": "movie",
-      "title": "Winsor McCay (1912) How a Mosquito Operates",
-      "poster": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9c/Winsor_McCay_%281912%29_How_a_Mosquito_Operates.webm/500px-Winsor_McCay_%281912%29_How_a_Mosquito_Operates.webm.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo",
-      "description": "Animated film How a Mosquito Operates by American cartoonist and animator Winsor McCay.  McCay's second film, and one of the earliest animated films in history.  A giant mosquito drinks blood from a sleeping man; the mosquito drinks so much that its belly explodes.",
-      "genre": "Open media",
-      "year": "",
-      "metadata_url": "https://commons.wikimedia.org/wiki/File%3AWinsor_McCay_%281912%29_How_a_Mosquito_Operates.webm",
-      "playback_url": "https://upload.wikimedia.org/wikipedia/commons/9/9c/Winsor_McCay_%281912%29_How_a_Mosquito_Operates.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
-      "playable": true,
-      "metadata_source": "wikimedia-commons",
-      "license_note": "Public domain",
-      "media_type": "video/webm",
-      "attribution": "Winsor McCay",
-      "playback_sources": [
-        {
-          "url": "https://upload.wikimedia.org/wikipedia/commons/9/9c/Winsor_McCay_%281912%29_How_a_Mosquito_Operates.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
-          "provider": "wikimedia-commons",
-          "mime_type": "video/webm",
-          "priority": 1,
-          "license_note": "Public domain"
         }
       ]
     },
